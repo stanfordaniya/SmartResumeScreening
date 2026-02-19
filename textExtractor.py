@@ -1,5 +1,5 @@
 """
-- Originally developed by JKS starting 2/19/2026
+- Originally developed by JKS on 2/19/2026 through TBD
 - textExtractor.py for extracting text from PDF resumes for the SmartResumeScreening project for Team 1.
 - This module is expected to be used an import to the main Python file, so extractText([Path]/[ResumeName]) can be used
 - Requires Python 3.13 or newer
@@ -22,11 +22,18 @@ How to Import this Python script as module:
 
     text = extractText("/content/resumes/Resume.pdf", debug=False, enable_ocr=True)
 
-CLI Usage Examples:
-    python textExtractor.py "C:\Users\james\school\IT4983 - Capstone\example_resumes\Resume-EricCareerChanger.pdf"
+***General Usage:
+    usage: textExtractor.py [-h] [--debug] [--no-ocr] [--min-chars MIN_CHARS]
+                            [--ocr-dpi OCR_DPI] [--ocr-lang OCR_LANG]
+                            [--tesseract-cmd TESSERACT_CMD]
+                            pdf_path
+
+***CLI Usage Examples:
+    python textExtractor.py "C:\\Users\\james\\school\\IT4983 - Capstone\\example_resumes\\Resume-EricCareerChanger.pdf"
     python textExtractor.py "C:/Users/james/school/IT4983 - Capstone/example_resumes/Resume-EricCareerChanger.pdf"
     python textExtractor.py "/home/james/example_resumes/Resume.pdf" --no-ocr
     python textExtractor.py "/Users/james/example_resumes/Resume.pdf" --tesseract-cmd "/opt/homebrew/bin/tesseract" --debug
+
 
 ******Please note: OpenAI's ChatGPT was used in this coding. The following prompts were used in ChatGPT 5.2 Standard Thinking Mode:
 Prompt 1) "I am working on text extraction from PDF files. For now, let's focus on extracting text that is readable in a PDF,
@@ -49,6 +56,7 @@ Prompt 4) "I want to change the code so resume path/location so that it can be l
 
 from __future__ import annotations
 
+import argparse
 import shutil
 from pathlib import Path
 from typing import Optional, Union
@@ -113,7 +121,7 @@ def _extract_with_pdfplumber(pdf_path: Path, debug: bool = False) -> str:
     return _normalize_text("\n\n".join(page_texts))
 
 
-def _find_tesseract_cmd(user_value: Optional[Union[str, Path]]) -> Optional[Path]:
+def _find_tesseract_cmd(user_value: Optional[Union[str, Path]]) -> Optional[str]:
     #Returns a usable tesseract executable path string (or None if not found)
 
     #If user passed a value, trust it (but validate existence if it looks like a path)
@@ -282,17 +290,78 @@ def extractText(
     return ocr_text if len(ocr_text) > len(best) else best
 
 
+def _parse_args() -> argparse.Namespace:
+    #Command line arguments for running this module directly
+    parser = argparse.ArgumentParser(
+        prog="textExtractor.py",
+        description="Extract text from a PDF resume (text-first, OCR fallback if needed).",
+    )
+
+    #Positional PDF path (required)
+    parser.add_argument(
+        "pdf_path",
+        type=str,
+        help="Path to the PDF resume file",
+    )
+
+    #Optional flags
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Print page-by-page extraction stats",
+    )
+
+    parser.add_argument(
+        "--no-ocr",
+        action="store_true",
+        help="Disable OCR fallback (text-only extraction)",
+    )
+
+    parser.add_argument(
+        "--min-chars",
+        type=int,
+        default=25,
+        help="Minimum number of characters required to accept text extraction before OCR (default: 25)",
+    )
+
+    parser.add_argument(
+        "--ocr-dpi",
+        type=int,
+        default=300,
+        help="DPI used when rendering pages for OCR (default: 300)",
+    )
+
+    parser.add_argument(
+        "--ocr-lang",
+        type=str,
+        default="eng",
+        help="Tesseract language code (default: eng)",
+    )
+
+    parser.add_argument(
+        "--tesseract-cmd",
+        type=str,
+        default=None,
+        help="Optional explicit path to the tesseract binary (useful if not on PATH)",
+    )
+
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
-    #Run this file directly to test and print the full extracted text
-    #Use Path joins for cross-platform paths (Windows/macOS/Linux)
-    sample_path = Path.home() / "school" / "IT4983 - Capstone" / "example_resumes" / "Resume-EricCareerChanger.pdf"
+    #Run this file directly from the command line
+    #Example:
+    #python textExtractor.py "C:/path/to/resume.pdf" --debug
+    args = _parse_args()
 
     text = extractText(
-        sample_path,
-        debug=True,
-        enable_ocr=True,
-        #Optional:if Windows doesn't have Tesseract on PATH, you can pass a Path here
-        #tesseract_cmd=Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+        args.pdf_path,
+        debug=args.debug,
+        min_chars=args.min_chars,
+        enable_ocr=(not args.no_ocr),
+        ocr_dpi=args.ocr_dpi,
+        ocr_lang=args.ocr_lang,
+        tesseract_cmd=args.tesseract_cmd,
     )
 
     print("\n---EXTRACTED TEXT (full)---\n")
