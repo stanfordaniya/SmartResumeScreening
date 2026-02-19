@@ -2,7 +2,7 @@
 - Originally developed by JKS starting 2/19/2026
 - textExtractor.py for extracting text from PDF resumes for the SmartResumeScreening project for Team 1.
 - This module is expected to be used an import to the main Python file, so extractText([Path]/[ResumeName]) can be used
-
+- Requires Python 3.13 or newer
 
 *******The following requirements/packages/libraries are used by this module (these will be added to the main
         requirements.txt so a simpler "pip install -r requirements.txt" can be used):
@@ -17,9 +17,18 @@ Additional Information:
         !apt-get update
         !apt-get install -y tesseract-ocr
 
+How to Import this Python script as module:
+    from textExtractor import extractText
 
+    text = extractText("/content/resumes/Resume.pdf", debug=False, enable_ocr=True)
 
-******Please note: OpenAI's ChatGPT was used in this coding. The following prompts were used in ChatGPT 5.2 Standard Thinking Mode
+CLI Usage Examples:
+    python textExtractor.py "C:\Users\james\school\IT4983 - Capstone\example_resumes\Resume-EricCareerChanger.pdf"
+    python textExtractor.py "C:/Users/james/school/IT4983 - Capstone/example_resumes/Resume-EricCareerChanger.pdf"
+    python textExtractor.py "/home/james/example_resumes/Resume.pdf" --no-ocr
+    python textExtractor.py "/Users/james/example_resumes/Resume.pdf" --tesseract-cmd "/opt/homebrew/bin/tesseract" --debug
+
+******Please note: OpenAI's ChatGPT was used in this coding. The following prompts were used in ChatGPT 5.2 Standard Thinking Mode:
 Prompt 1) "I am working on text extraction from PDF files. For now, let's focus on extracting text that is readable in a PDF,
             meaning OCR is not needed as we will not be using scanned image-based resumes at this point. This will be coded as a modular Python
             script that will be incorporated into a main Python file and called from the main as extractText('"'[PATH][ResumeName]'). Keep the code
@@ -33,6 +42,9 @@ Prompt 2) "Since several of the resumes did not extract text with that code, inc
             Please include how this should be handled."
 Prompt 3) "How should I incorporate pathlib.Path for tesseract OCR for users running Max and Linux? This impacts the resume file locations
             and tesseract native binary location."
+Prompt 4) "I want to change the code so resume path/location so that it can be located via command line argument. Right now it is
+            hardcoded, but this is ineffective for real use. This will eventually be in Google Colab and called from another Python
+            file, so it makes sense to accept the resume location as an argument. Do not remove my header comments/prompts."
 """
 
 from __future__ import annotations
@@ -101,7 +113,7 @@ def _extract_with_pdfplumber(pdf_path: Path, debug: bool = False) -> str:
     return _normalize_text("\n\n".join(page_texts))
 
 
-def _find_tesseract_cmd(user_value: Optional[Union[str, Path]]) -> Optional[str]:
+def _find_tesseract_cmd(user_value: Optional[Union[str, Path]]) -> Optional[Path]:
     #Returns a usable tesseract executable path string (or None if not found)
 
     #If user passed a value, trust it (but validate existence if it looks like a path)
