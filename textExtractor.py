@@ -35,12 +35,11 @@ Prompt 3) "How should I incorporate pathlib.Path for tesseract OCR for users run
             and tesseract native binary location."
 """
 
-#pdf_text_extractor.py
-
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 
 import fitz  #PyMuPDF
 import pdfplumber
@@ -102,12 +101,56 @@ def _extract_with_pdfplumber(pdf_path: Path, debug: bool = False) -> str:
     return _normalize_text("\n\n".join(page_texts))
 
 
+def _find_tesseract_cmd(user_value: Optional[Union[str, Path]]) -> Optional[str]:
+    #Returns a usable tesseract executable path string (or None if not found)
+
+    #If user passed a value, trust it (but validate existence if it looks like a path)
+    if user_value:
+        p = Path(user_value)
+        if p.exists():
+            return str(p)
+        #If it doesn't exist, keep it as-is and let pytesseract try (it might be on PATH)
+        return str(user_value)
+
+    #Try PATH first (best for macOS/Linux and also Windows if PATH is set)
+    found = shutil.which("tesseract")
+    if found:
+        return found
+
+    #Common install locations fallback
+    candidates: list[Path] = []
+
+    #Windows
+    candidates += [
+        Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+        Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+    ]
+
+    #macOS Homebrew (Intel + Apple Silicon)
+    candidates += [
+        Path("/opt/homebrew/bin/tesseract"),
+        Path("/usr/local/bin/tesseract"),
+    ]
+
+    #Linux common paths (usually already on PATH)
+    candidates += [
+        Path("/usr/bin/tesseract"),
+        Path("/bin/tesseract"),
+    ]
+
+    for c in candidates:
+        if c.exists():
+            return str(c)
+
+    return None
+
+
 def _ocr_with_tesseract(
         pdf_path: Path,
         debug: bool = False,
         ocr_dpi: int = 300,
         ocr_lang: str = "eng",
-        tesseract_cmd: Optional[str] = None,
+        tesseract_cmd: Optional[Union[str, Path]] = None,
 ) -> str:
     #OCR fallback for image-based PDFs
     #Note:pytesseract is a wrapper and still needs the Tesseract binary installed on the OS
@@ -119,17 +162,23 @@ def _ocr_with_tesseract(
             "OCR requested but missing Python packages. Install: pytesseract pillow"
         ) from e
 
-    #Optional:explicit path to tesseract.exe (useful on Windows)
-    if tesseract_cmd:
-        pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+    #Auto-locate Tesseract unless user explicitly provided a value
+    resolved_cmd = _find_tesseract_cmd(tesseract_cmd)
+    if resolved_cmd:
+        pytesseract.pytesseract.tesseract_cmd = resolved_cmd
+        if debug:
+            print(f"[OCR] using tesseract_cmd: {resolved_cmd}")
 
     #Verify the native tesseract binary exists and is callable
     try:
         _ = pytesseract.get_tesseract_version()
     except Exception as e:
         raise RuntimeError(
-            "Tesseract OCR binary not found. Install Tesseract on your OS and ensure it's on PATH "
-            "(or pass tesseract_cmd=...)."
+            "Tesseract OCR binary not found.\n"
+            "Windows: install UB-Mannheim Tesseract and/or add it to PATH.\n"
+            "macOS: brew install tesseract\n"
+            "Linux: sudo apt-get install tesseract-ocr\n"
+            "Or pass tesseract_cmd=PathToTesseract."
         ) from e
 
     #Render pages to images with PyMuPDF, then OCR the images
@@ -164,13 +213,13 @@ def _ocr_with_tesseract(
 
 
 def extractText(
-        pdf_file_path: str,
+        pdf_file_path: Union[str, Path],
         debug: bool = False,
         min_chars: int = 25,
         enable_ocr: bool = True,
         ocr_dpi: int = 300,
         ocr_lang: str = "eng",
-        tesseract_cmd: Optional[str] = None,
+        tesseract_cmd: Optional[Union[str, Path]] = None,
 ) -> str:
     #Text-first extraction, then OCR fallback if needed
     pdf_path = Path(pdf_file_path)
@@ -223,16 +272,16 @@ def extractText(
 
 if __name__ == "__main__":
     #Run this file directly to test and print the full extracted text
-    #Windows tip:use raw strings r"C:\\path\\file.pdf"
-    sample_path = r"C:\Users\james\school\IT4983 - Capstone\example_resumes\Resume-EricCareerChanger.pdf"
+    #Use Path joins for cross-platform paths (Windows/macOS/Linux)
+    sample_path = Path.home() / "school" / "IT4983 - Capstone" / "example_resumes" / "Resume-EricCareerChanger.pdf"
 
     text = extractText(
         sample_path,
         debug=True,
         enable_ocr=True,
-        tesseract_cmd=r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+        #Optional:if Windows doesn't have Tesseract on PATH, you can pass a Path here
+        #tesseract_cmd=Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
     )
 
     print("\n---EXTRACTED TEXT (full)---\n")
     print(text)
-
