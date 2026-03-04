@@ -1,0 +1,12 @@
+Software Engineer
+
+Responsibilities:
+- Develop Python applications
+- Work with machine learning models
+- Collaborate with engineering teams
+
+Requirements:
+- Python
+- Machine learning
+- Git
+- SQL

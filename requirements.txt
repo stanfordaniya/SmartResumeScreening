@@ -1,4 +1,8 @@
 pymupdf
 pdfplumber
 pytesseract
-pillow
+Pillow
+sentence-transformers
+scikit-learn
+numpy
+torch
