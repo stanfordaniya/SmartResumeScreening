@@ -27,8 +27,18 @@ Contains executable scripts used to run demonstrations of the system pipeline.
 Running the Demo
 
 Install required dependencies:
-
 pip install -r requirements.txt
+
+Installation of Tesseract (local system dependency for OCR):
+Windows: winget install -e --id UB-Mannheim.TesseractOCR (native binary, not sure how to get this on Colab other than using packages.txt.
+it's the only way I can find to do OCR, which is needed for some resumes.)
+
+MAC using Homebrew: brew install tesseract
+(If homebrew is not installed, run: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+Linux (or Colab) install TesseractOCR:
+        !apt-get update
+        !apt-get install -y tesseract-ocr
 
 Run the demo script:
 
