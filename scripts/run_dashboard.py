@@ -26,7 +26,23 @@ def _load_default_job_description() -> str:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Recruiter Dashboard", layout="wide")
+    st.set_page_config(
+        page_title="Recruiter Dashboard",
+        layout="wide",
+        initial_sidebar_state="collapsed"
+    )
+
+    st.markdown(
+        """
+        <style>
+        header {visibility: hidden;}
+        .block-container {
+            padding-top: 1rem;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
 
     if "dashboard_state" not in st.session_state:
         st.session_state.dashboard_state = init_recruiter_dashboard(
@@ -36,7 +52,6 @@ def main() -> None:
 
     state = st.session_state.dashboard_state
     st.session_state.dashboard_state = render_recruiter_dashboard_page(state)
-
 
 if __name__ == "__main__":
     main()

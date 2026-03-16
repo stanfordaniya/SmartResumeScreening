@@ -854,26 +854,6 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
     else:
         st.write("No interview questions available.")
 
-    if notes:
-        with st.expander("Review Notes", expanded=False):
-            for n in notes:
-                st.write(f"- {n}")
-
-    if validation_report:
-        with st.expander("Validation Summary", expanded=False):
-            st.json(validation_report)
-
-    with st.expander("Additional Candidate Data", expanded=False):
-        st.markdown("### Weights Used")
-        weight_rows = [{"section": k, "weight": v} for k, v in (profile["weights_used"] or {}).items()]
-        st.dataframe(pd.DataFrame(weight_rows), use_container_width=True, hide_index=True)
-
-        st.markdown("### Basic Information")
-        st.write(f"Name: {profile['full_name']}")
-        st.write(f"Email: {profile['email']}")
-        st.write(f"Phone: {profile['phone_number']}")
-
-
 # -----------------------------------------------------
 # Terrence Wesh
 # Usability review support and UI testing inputs
@@ -997,12 +977,5 @@ def render_recruiter_dashboard_page(state: Dict[str, Any]) -> Dict[str, Any]:
         recruiter_candidate_detail_view(state)
     else:
         recruiter_upload_panel(state)
-
-    with st.expander("Audit Log", expanded=False):
-        audit = state.get("audit_log", [])
-        if audit:
-            st.dataframe(pd.DataFrame(audit), use_container_width=True, hide_index=True)
-        else:
-            st.write("No audit events yet.")
 
     return state
