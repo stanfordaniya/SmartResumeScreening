@@ -1,0 +1,1008 @@
+# -----------------------------------------------------
+# Recruiter Dashboard UI
+# Owners: Aniya Stanford, James Sharman, Neal Valdez, Ada Guo, Terrence Wesh
+# -----------------------------------------------------
+# Might be chunky or not load on here.
+#
+# IMPROVEMENTS MADE:
+# 1) Fixed multiple syntax/indentation/runtime issues so Cell 5 can actually run.
+# 2) Reduced duplicate work by caching parsed resumes, ranked results, filtered results, and selected candidate lookup.
+# 3) Reused Cell 1/2/3/4 functions instead of rebuilding logic inside the UI.
+# 4) Added stable candidate keys (email first, then name) for faster selection and fewer duplicate-name issues.
+# 5) Avoided reranking on every UI interaction by separating ingest, rank, filter, select.
+# 6) Improved shortlist export to real JSON instead of str(list).
+# 7) Fixed Streamlit table rendering issues for dict values by converting to rows/DataFrames.
+# 8) Added optional interview question panel using Cell 4 pipeline.
+# 9) Repaired Terrence’s usability checks and simple console summary so they work.
+# -----------------------------------------------------
+
+from typing import Dict, List, Any, Optional
+import json
+import os
+import tempfile
+
+import pandas as pd
+import streamlit as st
+
+from matching.interview_questions import generate_recruiter_ready_questions
+from matching.scoring import convert_cell1_results_to_parsed
+from parsing.pipeline import parse_resume_application
+from ranking.ranker_fair import rank_candidates
+
+
+# -----------------------------------------------------
+# Shared helpers
+# CHANGED:
+# - Added stable helpers reused across all UI sections.
+# - Prevents repeated cleanup code and keeps behavior consistent.
+# -----------------------------------------------------
+def _safe_str(v: Any) -> str:
+    return "" if v is None else str(v).strip()
+
+
+def _safe_list(v: Any) -> List[str]:
+    if v is None:
+        return []
+    if isinstance(v, list):
+        return [str(x).strip() for x in v if str(x).strip()]
+    s = str(v).strip()
+    return [s] if s else []
+
+
+def _candidate_key(candidate: Dict[str, Any]) -> str:
+    # IMPROVED:
+    # - Uses email first, then name.
+    # - Helps avoid wrong selection when duplicate names exist.
+    email = _safe_str(candidate.get("email", "")).lower()
+    name = _safe_str(candidate.get("full_name", "")).lower()
+    return email if email else name
+
+
+def _log(state: Dict[str, Any], event: str, detail: Dict[str, Any]) -> None:
+    state.setdefault("audit_log", [])
+    state["audit_log"].append({"event": event, "detail": detail})
+
+
+def _dash_defaults() -> Dict[str, Any]:
+    return {
+        "job_description": "",
+        "ranked_candidates": [],
+        "selected_candidate": None,
+        "filters": {
+            "min_score": 0.0,
+            "require_email": False,
+            "exclude_missing_sections": [],
+            "show_only_top_n": 10,
+        },
+        "sort": {"key": "overall_score", "descending": True},
+        "audit_log": [],
+        "_parsed_resumes": [],
+        "_parsed_lookup": {},        # NEW: fast lookup by candidate key
+        "_filtered_cache": [],       # NEW: cache visible candidates after filters
+        "_last_rank_count": 0,       # NEW: lightweight audit/debug
+        "_current_screen": "upload", # Aniya Stanford UI UPDATE: supports upload/results/detail views
+    }
+
+
+# -----------------------------------------------------
+# Aniya Stanford
+# Define recruiter dashboard workflow
+# CHANGED:
+# - Added parsed resume lookup cache.
+# - Added filtered cache.
+# - Kept ranking/filtering separate so UI does not rerun heavy work unnecessarily.
+# -----------------------------------------------------
+def init_recruiter_dashboard(job_description: str = "", top_n: int = 10) -> Dict[str, Any]:
+    state = _dash_defaults()
+    state["job_description"] = _safe_str(job_description)
+    state["filters"]["show_only_top_n"] = int(top_n)
+    _log(state, "init", {"top_n": int(top_n), "has_job_description": bool(state["job_description"])})
+    return state
+
+
+def ingest_candidates(
+    state: Dict[str, Any],
+    parsed_resumes: Optional[List[Dict[str, Any]]] = None,
+    cell1_results: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    if parsed_resumes is None:
+        parsed_resumes = []
+
+    if (not parsed_resumes) and (cell1_results is not None):
+        parsed_resumes = convert_cell1_results_to_parsed(cell1_results)
+
+    state["_parsed_resumes"] = parsed_resumes
+
+    # NEW:
+    # - Build fast lookup once after ingest.
+    # - This avoids scanning the full list every time a candidate is selected.
+    parsed_lookup: Dict[str, Dict[str, Any]] = {}
+    for resume in parsed_resumes:
+        key = _candidate_key(resume)
+        if key:
+            parsed_lookup[key] = resume
+    state["_parsed_lookup"] = parsed_lookup
+
+    _log(state, "ingest_candidates", {"count": len(parsed_resumes)})
+    return state
+
+
+def run_ranking(state: Dict[str, Any]) -> Dict[str, Any]:
+    jd = _safe_str(state.get("job_description", ""))
+    if not jd:
+        raise ValueError("job_description is required. Set state['job_description'] first.")
+
+    parsed_resumes = state.get("_parsed_resumes", []) or []
+    if not parsed_resumes:
+        state["ranked_candidates"] = []
+        state["_filtered_cache"] = []
+        _log(state, "rank", {"count": 0, "note": "no candidates"})
+        return state
+
+    # CHANGED:
+    # - Rank once and store.
+    # - Do not rerank inside filter/list/detail view.
+    ranked = rank_candidates(job_description=jd, parsed_resumes=parsed_resumes, top_n=9999)
+    state["ranked_candidates"] = ranked
+    state["_last_rank_count"] = len(ranked)
+    state["_filtered_cache"] = []  # invalidate filter cache after rerank
+
+    model_name = "unknown"
+    if ranked:
+        model_name = "tfidf" if ranked[0].get("used_tfidf_fallback") else "embeddings"
+
+    _log(state, "rank", {"count": len(ranked), "model": model_name})
+    return state
+
+
+def apply_filters(state: Dict[str, Any]) -> List[Dict[str, Any]]:
+    ranked = list(state.get("ranked_candidates", []) or [])
+    f = state.get("filters", {}) or {}
+
+    min_score = float(f.get("min_score", 0.0))
+    require_email = bool(f.get("require_email", False))
+    exclude_missing_sections = set(f.get("exclude_missing_sections", []) or [])
+    top_n = int(f.get("show_only_top_n", 10))
+
+    out: List[Dict[str, Any]] = []
+    for c in ranked:
+        score = float(c.get("overall_score", 0.0) or 0.0)
+        if score < min_score:
+            continue
+
+        if require_email and not _safe_str(c.get("email", "")):
+            continue
+
+        missing = set(c.get("missing_sections", []) or [])
+        if exclude_missing_sections and (missing & exclude_missing_sections):
+            continue
+
+        out.append(c)
+
+    out = out[:max(0, top_n)]
+    state["_filtered_cache"] = out  # NEW: cache the current visible list
+    _log(
+        state,
+        "filter",
+        {
+            "min_score": min_score,
+            "require_email": require_email,
+            "exclude_missing_sections": list(exclude_missing_sections),
+            "returned": len(out),
+        },
+    )
+    return out
+
+
+def select_candidate(state: Dict[str, Any], selector: str) -> Dict[str, Any]:
+    selector = _safe_str(selector).lower()
+    ranked = state.get("ranked_candidates", []) or []
+
+    chosen = None
+    for c in ranked:
+        email = _safe_str(c.get("email", "")).lower()
+        name = _safe_str(c.get("full_name", "")).lower()
+        if selector and (selector == email or selector == name):
+            chosen = c
+            break
+
+    state["selected_candidate"] = chosen
+    _log(state, "select_candidate", {"selector": selector, "found": bool(chosen)})
+    return state
+
+
+def get_selected_candidate_parsed_resume(state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    # NEW:
+    # - Maps ranked candidate back to parsed resume from Cell 1.
+    # - Needed for Cell 4 interview question generation.
+    selected = state.get("selected_candidate")
+    if not selected:
+        return None
+    key = _candidate_key(selected)
+    return state.get("_parsed_lookup", {}).get(key)
+
+
+def candidate_profile(candidate: Dict[str, Any]) -> Dict[str, Any]:
+    ss = candidate.get("section_scores", {}) or {}
+    missing = candidate.get("missing_sections", []) or []
+    weights_used = candidate.get("weights_used", {}) or {}
+    top_sections = candidate.get("top_sections", []) or []
+
+    return {
+        "full_name": candidate.get("full_name", ""),
+        "email": candidate.get("email", ""),
+        "phone_number": candidate.get("phone_number", ""),
+        "overall_score": candidate.get("overall_score", 0.0),
+        "reason_summary": candidate.get("reason_summary", ""),
+        "extraction_mode": candidate.get("extraction_mode", ""),
+        "char_count": candidate.get("char_count", 0),
+        "missing_sections": missing,
+        "weights_used": weights_used,
+        "section_scores": ss,
+        "top_sections": top_sections,
+        "flags": {
+            "used_tfidf_fallback": bool(candidate.get("used_tfidf_fallback", False)),
+            "quality_penalty_applied": float(candidate.get("quality_penalty_applied", 0.0) or 0.0),
+        },
+    }
+
+
+def export_shortlist(state: Dict[str, Any]) -> List[Dict[str, Any]]:
+    filtered = apply_filters(state)
+
+    shortlist: List[Dict[str, Any]] = []
+    for c in filtered:
+        shortlist.append({
+            "rank": c.get("rank"),
+            "full_name": c.get("full_name", ""),
+            "email": c.get("email", ""),
+            "overall_score": c.get("overall_score", 0.0),
+            "reason_summary": c.get("reason_summary", ""),
+            "missing_sections": c.get("missing_sections", []),
+            "extraction_mode": c.get("extraction_mode", ""),
+        })
+
+    _log(state, "export_shortlist", {"count": len(shortlist)})
+    return shortlist
+
+
+def recruiter_dashboard_run(
+    job_description: str,
+    parsed_resumes: Optional[List[Dict[str, Any]]] = None,
+    cell1_results: Optional[List[Dict[str, Any]]] = None,
+    top_n: int = 10,
+    min_score: float = 0.0,
+    require_email: bool = False,
+    exclude_missing_sections: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    state = init_recruiter_dashboard(job_description=job_description, top_n=top_n)
+    state["filters"]["min_score"] = float(min_score)
+    state["filters"]["require_email"] = bool(require_email)
+    state["filters"]["exclude_missing_sections"] = exclude_missing_sections or []
+
+    ingest_candidates(state, parsed_resumes=parsed_resumes, cell1_results=cell1_results)
+    run_ranking(state)
+    visible = apply_filters(state)
+
+    print("\n" + "=" * 90)
+    print("Recruiter Dashboard (MVP)")
+    print("=" * 90)
+    print(f"Candidates (ranked): {len(state.get('ranked_candidates', []))}")
+    print(f"Candidates (visible): {len(visible)}")
+    print(
+        f"Filters: min_score={state['filters']['min_score']} | "
+        f"require_email={state['filters']['require_email']} | "
+        f"exclude_missing_sections={state['filters']['exclude_missing_sections']}"
+    )
+    print("-" * 90)
+
+    for c in visible:
+        print(
+            f"[{c.get('rank')}] {c.get('full_name','')} | "
+            f"score={c.get('overall_score', 0.0)} | "
+            f"mode={c.get('extraction_mode','')} | "
+            f"missing={len(c.get('missing_sections', []))}"
+        )
+        print(f"     why: {c.get('reason_summary','')}")
+        if c.get("missing_sections"):
+            print(f"     missing: {', '.join(c['missing_sections'])}")
+
+    print("=" * 90 + "\n")
+    return state
+
+
+# -----------------------------------------------------
+# James Sharman
+# Implement resume upload UI
+# CHANGED:
+# - Fixed temp file handling.
+# - Added JSON-safe preview.
+# - Added fallback char count from _safe_text to avoid raw_text-only dependency.
+# -----------------------------------------------------
+def _save_uploaded_pdf(uploaded_file) -> str:
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+        tmp.write(uploaded_file.getbuffer())
+        return tmp.name
+
+
+def _parse_uploaded_pdfs(uploaded_files: List[Any]) -> List[Dict[str, Any]]:
+    parsed_resumes: List[Dict[str, Any]] = []
+
+    for f in uploaded_files:
+        temp_path = _save_uploaded_pdf(f)
+        try:
+            parsed = parse_resume_application(temp_path)
+
+            if parsed is None:
+                parsed = {
+                    "full_name": "",
+                    "email": "",
+                    "phone_number": "",
+                    "education": [],
+                    "work_experience": [],
+                    "skills": [],
+                    "projects": [],
+                    "relevant_coursework": [],
+                    "raw_text": "",
+                    "extraction_mode": "fail",
+                }
+
+            parsed["_source_file"] = getattr(f, "name", "uploaded.pdf")
+            parsed_resumes.append(parsed)
+
+        finally:
+            try:
+                os.remove(temp_path)
+            except Exception:
+                pass
+
+    return parsed_resumes
+
+
+# -----------------------------------------------------
+# Aniya Stanford UI UPDATE
+# Global page styling to match wireframes
+# -----------------------------------------------------
+def _apply_wireframe_style() -> None:
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            background-color: white;
+            color: black;
+        }
+
+        .block-container {
+            padding-top: 1.5rem;
+            padding-bottom: 2rem;
+            max-width: 1050px;
+        }
+
+        h1, h2, h3, h4, h5, h6, p, label, div, span {
+            color: black !important;
+        }
+
+        .wireframe-card {
+            background: #f1f1f1;
+            border-radius: 14px;
+            padding: 20px;
+            border: 1px solid #e3e3e3;
+        }
+
+        .wireframe-upload-box {
+            background: #e9e9e9;
+            border-radius: 14px;
+            padding: 24px;
+            border: 1px solid #d8d8d8;
+            text-align: center;
+            margin-bottom: 18px;
+        }
+
+        .wireframe-rank-circle {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            background: #dddddd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            margin-top: 4px;
+        }
+
+        .wireframe-score-circle {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: #dddddd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            margin-top: 2px;
+        }
+
+        .wireframe-header-row {
+            background: #e5e5e5;
+            padding: 10px 12px;
+            border-radius: 6px;
+            font-weight: 700;
+            margin-top: 12px;
+            margin-bottom: 8px;
+        }
+
+        .wireframe-divider {
+            border-bottom: 1px solid #d9d9d9;
+            margin-top: 8px;
+            margin-bottom: 8px;
+        }
+
+        .wireframe-detail-score-title {
+            font-size: 1.75rem;
+            font-weight: 700;
+            margin-top: 6px;
+        }
+
+        .wireframe-small-muted {
+            color: #444444 !important;
+            font-size: 0.95rem;
+        }
+
+        .stTextInput > div > div > input,
+        .stTextArea textarea {
+            background-color: #f5f5f5 !important;
+            color: black !important;
+            border: 1px solid #d8d8d8 !important;
+        }
+
+        .stButton button {
+            background-color: #dddddd !important;
+            color: black !important;
+            border: 1px solid #cfcfcf !important;
+            border-radius: 8px !important;
+            font-weight: 600 !important;
+        }
+
+        .stDownloadButton button {
+            background-color: #dddddd !important;
+            color: black !important;
+            border: 1px solid #cfcfcf !important;
+            border-radius: 8px !important;
+            font-weight: 600 !important;
+        }
+
+        /* Aniya Stanford UI UPDATE:
+        - Force Streamlit uploader to visually match the wireframe instead of the darker default drop zone.
+        */
+        [data-testid="stFileUploader"] {
+            background: transparent !important;
+        }
+
+        [data-testid="stFileUploader"] section {
+            background: #e9e9e9 !important;
+            border: 1px dashed #cfcfcf !important;
+            border-radius: 12px !important;
+            padding: 12px !important;
+        }
+
+        [data-testid="stFileUploader"] section * {
+            color: black !important;
+        }
+
+        [data-testid="stFileUploaderDropzone"] {
+            background: #e9e9e9 !important;
+            border: 1px dashed #cfcfcf !important;
+            border-radius: 12px !important;
+        }
+
+        [data-testid="stFileUploaderDropzone"] * {
+            color: black !important;
+        }
+
+        [data-testid="stFileUploaderDropzoneInstructions"] {
+            color: black !important;
+        }
+
+        [data-testid="stFileUploaderDropzone"] button {
+            background: #efefef !important;
+            color: black !important;
+            border: 1px solid #c2c2c2 !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# -----------------------------------------------------
+# Aniya Stanford UI UPDATE
+# Helper to convert score from 0-1 to wireframe-style whole number
+# -----------------------------------------------------
+def _score_to_percent(score: float) -> int:
+    try:
+        return max(0, min(100, int(round(float(score) * 100))))
+    except Exception:
+        return 0
+
+
+# -----------------------------------------------------
+# Aniya Stanford UI UPDATE
+# Upload screen styled to match wireframe 1
+# -----------------------------------------------------
+def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
+    st.markdown("<h1 style='text-align:center;'>Smart Resume Screening</h1>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+
+    left, center, right = st.columns([1, 2.8, 1])
+
+    with center:
+        st.markdown("<h3>Upload Resume PDFs</h3>", unsafe_allow_html=True)
+
+        st.markdown('<div class="wireframe-upload-box">', unsafe_allow_html=True)
+        uploaded_files = st.file_uploader(
+            "Drag and drop PDFs or Browse",
+            type=["pdf"],
+            accept_multiple_files=True,
+            help="PDF only. These files are parsed locally and temp files are deleted after parsing.",
+        )
+        st.markdown("</div>", unsafe_allow_html=True)
+
+        st.markdown("<h3>Job Description</h3>", unsafe_allow_html=True)
+        state["job_description"] = st.text_area(
+            "",
+            value=state.get("job_description", ""),
+            height=180,
+            help="Paste the target job description here before ranking.",
+        )
+
+        st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+
+        run_col1, run_col2, run_col3 = st.columns([1.2, 1.1, 1.2])
+        with run_col2:
+            run_clicked = st.button("Run Screening", use_container_width=True)
+
+        if run_clicked:
+            with st.spinner("Parsing and ranking resumes..."):
+                parsed_resumes = _parse_uploaded_pdfs(uploaded_files)
+                ingest_candidates(state, parsed_resumes=parsed_resumes)
+                run_ranking(state)
+
+                # Aniya Stanford UI UPDATE:
+                # - Move directly to results wireframe when screening finishes.
+                state["_current_screen"] = "results"
+
+            st.success(f"Screening complete. Parsed {len(parsed_resumes)} resume(s).")
+
+            # Aniya Stanford UI UPDATE:
+            # - Force immediate screen transition after upload + ranking.
+            st.rerun()
+
+    return state
+
+
+# -----------------------------------------------------
+# Neal Valdez
+# Implement candidate ranking list view
+# CHANGED:
+# - Fixed export to real JSON.
+# - Fixed section score display by turning dict into rows.
+# - Reused cached workflow functions instead of recomputing everything in the UI.
+#
+# Aniya Stanford UI UPDATE:
+# - Redesigned results screen to match wireframe 2
+# - Added table-style ranking layout with search + circles + detail buttons
+# -----------------------------------------------------
+def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
+    ranked = state.get("ranked_candidates", []) or []
+    if not ranked:
+        st.info("No ranked candidates yet. Upload resumes and run screening first.")
+        return
+
+    top_left, top_right = st.columns([1, 11], vertical_alignment="center")
+    with top_left:
+        if st.button("←", key="back_to_upload_results"):
+            state["_current_screen"] = "upload"
+            st.rerun()
+
+    with top_right:
+        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+
+    with st.expander("Filters and Sorting", expanded=False):
+        f = state["filters"]
+
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            f["min_score"] = st.number_input(
+                "Min score",
+                min_value=0.0,
+                max_value=1.0,
+                value=float(f.get("min_score", 0.0)),
+                step=0.01
+            )
+        with c2:
+            f["require_email"] = st.checkbox(
+                "Require email",
+                value=bool(f.get("require_email", False))
+            )
+        with c3:
+            f["show_only_top_n"] = st.number_input(
+                "Show top N",
+                min_value=1,
+                max_value=500,
+                value=int(f.get("show_only_top_n", 10)),
+                step=1
+            )
+
+        missing_universe = sorted({
+            s for c in ranked for s in (c.get("missing_sections", []) or []) if str(s).strip()
+        })
+
+        f["exclude_missing_sections"] = st.multiselect(
+            "Exclude if missing any of these sections",
+            options=missing_universe,
+            default=list(f.get("exclude_missing_sections", []) or []),
+        )
+
+        s = state["sort"]
+        sort_options = ["overall_score", "full_name", "extraction_mode", "char_count"]
+        current_key = s.get("key", "overall_score")
+        if current_key not in sort_options:
+            current_key = "overall_score"
+
+        sort_key = st.selectbox(
+            "Sort key",
+            options=sort_options,
+            index=sort_options.index(current_key),
+        )
+        descending = st.checkbox("Descending", value=bool(s.get("descending", True)))
+        s["key"] = sort_key
+        s["descending"] = descending
+
+    visible = apply_filters(state)
+
+    def _sort_val(c: Dict[str, Any]):
+        k = state["sort"]["key"]
+        v = c.get(k)
+        if v is None:
+            return "" if k in ("full_name", "extraction_mode") else -1e9
+        if k in ("full_name", "extraction_mode"):
+            return str(v).lower()
+        try:
+            return float(v)
+        except Exception:
+            return str(v).lower()
+
+    visible = sorted(visible, key=_sort_val, reverse=bool(state["sort"]["descending"]))
+
+    q = st.text_input("Search candidates...", value="").strip().lower()
+    if q:
+        visible = [
+            c for c in visible
+            if q in _safe_str(c.get("full_name", "")).lower()
+            or q in _safe_str(c.get("email", "")).lower()
+            or q in _safe_str(c.get("_source_file", "")).lower()
+        ]
+
+    if not visible:
+        st.warning("No candidates match current filters/search.")
+        return
+
+    header_cols = st.columns([1.1, 3.4, 2.0, 1.6])
+    header_cols[0].markdown("**Rank**")
+    header_cols[1].markdown("**Candidate / Resume**")
+    header_cols[2].markdown("**Overall Matching Score**")
+    header_cols[3].markdown("**Details**")
+
+    st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+
+    for c in visible:
+        row_cols = st.columns([1.1, 3.4, 2.0, 1.6], vertical_alignment="center")
+
+        with row_cols[0]:
+            st.markdown(
+                f"<div class='wireframe-rank-circle'>{c.get('rank', '-')}</div>",
+                unsafe_allow_html=True
+            )
+
+        with row_cols[1]:
+            resume_label = _safe_str(c.get("_source_file", "")) or _safe_str(c.get("full_name", "Unknown"))
+            st.markdown(f"**{resume_label}**")
+            if _safe_str(c.get("full_name", "")) and resume_label != _safe_str(c.get("full_name", "")):
+                st.caption(c.get("full_name", ""))
+            elif _safe_str(c.get("email", "")):
+                st.caption(c.get("email", ""))
+
+        with row_cols[2]:
+            score_percent = _score_to_percent(float(c.get("overall_score", 0.0) or 0.0))
+            st.markdown(
+                f"<div class='wireframe-score-circle'>{score_percent}</div>",
+                unsafe_allow_html=True
+            )
+
+        with row_cols[3]:
+            detail_key = f"detail_{_candidate_key(c)}_{c.get('rank', '')}"
+            if st.button("View Detail", key=detail_key, use_container_width=True):
+                selector = c.get("email") or c.get("full_name") or ""
+                select_candidate(state, selector)
+                state["_current_screen"] = "detail"
+                st.rerun()
+
+        st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+
+    export_clicked = st.button("Export shortlist", key="export_shortlist_results")
+    if export_clicked:
+        shortlist = export_shortlist(state)
+        shortlist_json = json.dumps(shortlist, indent=2)
+        st.download_button(
+            label="Download shortlist (JSON)",
+            data=shortlist_json,
+            file_name="shortlist.json",
+            mime="application/json",
+        )
+
+
+# -----------------------------------------------------
+# Ada Guo
+# Implement candidate detail view
+# CHANGED:
+# - Added better tables for section scores and weights.
+# - Added optional interview questions panel using Cell 4.
+#
+# Aniya Stanford UI UPDATE:
+# - Redesigned detail screen to match wireframe 3
+# - Added back button and larger score display
+# -----------------------------------------------------
+def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
+    candidate = state.get("selected_candidate")
+
+    if not candidate:
+        st.info("No candidate selected.")
+        return
+
+    profile = candidate_profile(candidate)
+    parsed_resume = get_selected_candidate_parsed_resume(state)
+
+    top_left, top_right = st.columns([1, 8], vertical_alignment="center")
+    with top_left:
+        if st.button("←", key="back_to_results_detail"):
+            state["_current_screen"] = "results"
+            st.rerun()
+    with top_right:
+        st.markdown("<h1 style='margin-bottom: 0;'>Candidate Details</h1>", unsafe_allow_html=True)
+
+    st.markdown(f"### {profile['full_name']}")
+    file_label = ""
+    if parsed_resume:
+        file_label = _safe_str(parsed_resume.get("_source_file", ""))
+    if file_label:
+        st.markdown(f"<div class='wireframe-small-muted'>{file_label}</div>", unsafe_allow_html=True)
+    elif profile["email"]:
+        st.markdown(f"<div class='wireframe-small-muted'>{profile['email']}</div>", unsafe_allow_html=True)
+
+    st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+
+    score_cols = st.columns([1.2, 6.5], vertical_alignment="center")
+    with score_cols[0]:
+        score_percent = _score_to_percent(profile["overall_score"])
+        st.markdown(
+            f"<div class='wireframe-score-circle' style='width:70px;height:70px;font-size:1.8rem;'>{score_percent}</div>",
+            unsafe_allow_html=True
+        )
+    with score_cols[1]:
+        st.markdown("<div class='wireframe-detail-score-title'>Overall Match Score</div>", unsafe_allow_html=True)
+
+    st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+
+    st.markdown("## Score Breakdown")
+    section_rows = [{"section": k.replace("_", " ").title(), "score": v} for k, v in (profile["section_scores"] or {}).items()]
+    if section_rows:
+        st.dataframe(pd.DataFrame(section_rows), use_container_width=True, hide_index=True)
+    else:
+        st.write("No section score breakdown available.")
+
+    st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+
+    st.markdown("## Explanation")
+    st.write(profile["reason_summary"] or "No explanation available.")
+
+    explanation_cols = st.columns(2)
+    with explanation_cols[0]:
+        st.write(f"Extraction Mode: {profile['extraction_mode']}")
+        st.write(f"Character Count: {profile['char_count']}")
+    with explanation_cols[1]:
+        st.write(f"Used TF-IDF Fallback: {profile['flags']['used_tfidf_fallback']}")
+        st.write(f"Quality Penalty Applied: {profile['flags']['quality_penalty_applied']}")
+
+    if profile["missing_sections"]:
+        st.write("Missing Resume Sections:", ", ".join(profile["missing_sections"]))
+
+    st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+
+    st.markdown("## Interview Questions")
+
+    questions_out = None
+    if parsed_resume is not None:
+        with st.spinner("Preparing interview questions..."):
+            questions_out = generate_recruiter_ready_questions(
+                parsed_resume=parsed_resume,
+                job_description=state.get("job_description", "")
+            )
+
+    if not questions_out:
+        st.write("Interview questions could not be generated for this candidate.")
+        return
+
+    reviewed = questions_out.get("reviewed_questions", {})
+    notes = questions_out.get("review_notes", [])
+    validation_report = questions_out.get("validation_report", {})
+
+    question_list: List[str] = []
+    for section_key in [
+        "technical_questions",
+        "skill_questions",
+        "general_questions",
+        "non_technical_questions",
+        "other_questions",
+    ]:
+        items = reviewed.get(section_key, []) or []
+        for q in items:
+            question_list.append(q)
+
+    if question_list:
+        for q in question_list:
+            st.write(f"• {q}")
+    else:
+        st.write("No interview questions available.")
+
+    if notes:
+        with st.expander("Review Notes", expanded=False):
+            for n in notes:
+                st.write(f"- {n}")
+
+    if validation_report:
+        with st.expander("Validation Summary", expanded=False):
+            st.json(validation_report)
+
+    with st.expander("Additional Candidate Data", expanded=False):
+        st.markdown("### Weights Used")
+        weight_rows = [{"section": k, "weight": v} for k, v in (profile["weights_used"] or {}).items()]
+        st.dataframe(pd.DataFrame(weight_rows), use_container_width=True, hide_index=True)
+
+        st.markdown("### Basic Information")
+        st.write(f"Name: {profile['full_name']}")
+        st.write(f"Email: {profile['email']}")
+        st.write(f"Phone: {profile['phone_number']}")
+
+
+# -----------------------------------------------------
+# Terrence Wesh
+# Usability review support and UI testing inputs
+# CHANGED:
+# - Fixed syntax, indentation, variable name, and print issues.
+# - Returns a structured report instead of printing broken partial logic.
+# -----------------------------------------------------
+def run_ui_usability_checks(state: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Run simple UI usability checks for validation and testing.
+    """
+    print("\n--- UI Usability Review ---")
+    ranked = state.get("ranked_candidates", []) or []
+
+    if not ranked:
+        print("No candidates ranked.")
+        return {
+            "status": "no_candidates",
+            "ranked_count": 0,
+            "filtered_count": 0,
+            "missing_field_flags": [],
+            "selection_ok": False,
+        }
+
+    print(f"Total candidates ranked: {len(ranked)}")
+
+    required_fields = [
+        "full_name",
+        "email",
+        "phone_number",
+        "overall_score",
+        "reason_summary",
+        "missing_sections",
+        "extraction_mode",
+    ]
+
+    missing_field_flags: List[Dict[str, Any]] = []
+
+    for i, candidate in enumerate(ranked[:3]):
+        print(f"\nCandidate {i + 1}: {candidate.get('full_name', 'Unknown')}")
+        for field in required_fields:
+            if field == "missing_sections":
+                if field not in candidate:
+                    print(f"Missing field: {field}")
+                    missing_field_flags.append({"candidate": candidate.get("full_name", ""), "field": field})
+                else:
+                    print(f"{field} OK")
+                continue
+
+            if field not in candidate or candidate[field] in [None, ""]:
+                print(f"Missing field: {field}")
+                missing_field_flags.append({"candidate": candidate.get("full_name", ""), "field": field})
+            else:
+                print(f"{field} OK")
+
+    filtered_candidates = apply_filters(state)
+
+    print("\n--- Filter Test Results ---")
+    print(f"Total candidates filtered: {len(filtered_candidates)}")
+
+    selection_ok = False
+    if filtered_candidates:
+        test_name = filtered_candidates[0].get("full_name", "")
+        select_candidate(state, test_name)
+
+        if state.get("selected_candidate"):
+            print(f"Candidate selected successfully: '{test_name}'")
+            selection_ok = True
+        else:
+            print("No candidate selected.")
+
+    print("\nUI usability checks complete.\n")
+
+    return {
+        "status": "ok",
+        "ranked_count": len(ranked),
+        "filtered_count": len(filtered_candidates),
+        "missing_field_flags": missing_field_flags,
+        "selection_ok": selection_ok,
+    }
+
+
+def display_simple_ui(state: Dict[str, Any]) -> None:
+    """
+    Console summary view for quick readability/layout testing without Streamlit.
+    """
+    visible = apply_filters(state)
+
+    print("\n--- Recruiter UI Summary ---")
+    print(f"Visible candidates: {len(visible)}")
+    print("-" * 60)
+
+    for c in visible[:5]:
+        print(f"[{c.get('rank')}] {c.get('full_name', '')} | score={c.get('overall_score', 0.0)}")
+        print(f"reason: {c.get('reason_summary', '')}")
+        print("-" * 60)
+
+
+# -----------------------------------------------------
+# Optional full page renderer
+# NEW:
+# - One function to render the full dashboard in Streamlit.
+# - Keeps the app organized and prevents scattered UI calls.
+#
+# Aniya Stanford UI UPDATE:
+# - Renders three main screens:
+#   1) upload
+#   2) results
+#   3) detail
+# -----------------------------------------------------
+def render_recruiter_dashboard_page(state: Dict[str, Any]) -> Dict[str, Any]:
+    _apply_wireframe_style()
+
+    current_screen = state.get("_current_screen", "upload")
+
+    if current_screen == "upload":
+        recruiter_upload_panel(state)
+    elif current_screen == "results":
+        recruiter_candidate_ranking_list_view(state)
+    elif current_screen == "detail":
+        recruiter_candidate_detail_view(state)
+    else:
+        recruiter_upload_panel(state)
+
+    with st.expander("Audit Log", expanded=False):
+        audit = state.get("audit_log", [])
+        if audit:
+            st.dataframe(pd.DataFrame(audit), use_container_width=True, hide_index=True)
+        else:
+            st.write("No audit events yet.")
+
+    return state
