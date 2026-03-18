@@ -607,58 +607,8 @@ def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
     with top_right:
         st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
 
-    with st.expander("Filters and Sorting", expanded=False):
-        f = state["filters"]
 
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            f["min_score"] = st.number_input(
-                "Min score",
-                min_value=0.0,
-                max_value=1.0,
-                value=float(f.get("min_score", 0.0)),
-                step=0.01
-            )
-        with c2:
-            f["require_email"] = st.checkbox(
-                "Require email",
-                value=bool(f.get("require_email", False))
-            )
-        with c3:
-            f["show_only_top_n"] = st.number_input(
-                "Show top N",
-                min_value=1,
-                max_value=500,
-                value=int(f.get("show_only_top_n", 10)),
-                step=1
-            )
-
-        missing_universe = sorted({
-            s for c in ranked for s in (c.get("missing_sections", []) or []) if str(s).strip()
-        })
-
-        f["exclude_missing_sections"] = st.multiselect(
-            "Exclude if missing any of these sections",
-            options=missing_universe,
-            default=list(f.get("exclude_missing_sections", []) or []),
-        )
-
-        s = state["sort"]
-        sort_options = ["overall_score", "full_name", "extraction_mode", "char_count"]
-        current_key = s.get("key", "overall_score")
-        if current_key not in sort_options:
-            current_key = "overall_score"
-
-        sort_key = st.selectbox(
-            "Sort key",
-            options=sort_options,
-            index=sort_options.index(current_key),
-        )
-        descending = st.checkbox("Descending", value=bool(s.get("descending", True)))
-        s["key"] = sort_key
-        s["descending"] = descending
-
-    visible = apply_filters(state)
+    visible = state.get("ranked_candidates", [])
 
     def _sort_val(c: Dict[str, Any]):
         k = state["sort"]["key"]
@@ -729,16 +679,6 @@ def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
 
         st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
 
-    export_clicked = st.button("Export shortlist", key="export_shortlist_results")
-    if export_clicked:
-        shortlist = export_shortlist(state)
-        shortlist_json = json.dumps(shortlist, indent=2)
-        st.download_button(
-            label="Download shortlist (JSON)",
-            data=shortlist_json,
-            file_name="shortlist.json",
-            mime="application/json",
-        )
 
 
 # -----------------------------------------------------
