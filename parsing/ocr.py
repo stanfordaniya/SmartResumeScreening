@@ -12,6 +12,8 @@
 
 import fitz  # PyMuPDF
 import pytesseract
+import os
+import shutil
 from PIL import Image
 from typing import List
 
@@ -19,8 +21,16 @@ from typing import List
 # Aniya Stanford
 # Ensure pytesseract can locate the Tesseract executable on Windows
 # (Required if the executable is not automatically detected)
+# Updated by James - Fixed path issue to work on Linux and Mac
 # -----------------------------------------------------
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+tesseract_path = shutil.which("tesseract")
+
+if tesseract_path:
+    pytesseract.pytesseract.tesseract_cmd = tesseract_path
+elif os.name == "nt":
+    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+else:
+    raise RuntimeError("Tesseract is not installed or not in PATH.")
 
 
 def _ocr_pdf_with_pymupdf(pdf_path: str, dpi: int = 300) -> str:
