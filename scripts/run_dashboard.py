@@ -8,13 +8,15 @@
 import sys
 from pathlib import Path
 
-# Ensure project root is available for imports
-ROOT_DIR = Path(__file__).resolve().parents[1]
-sys.path.append(str(ROOT_DIR))
-
 import streamlit as st
 
-from recruiter_dashboard import init_recruiter_dashboard, render_recruiter_dashboard_page
+# Ensure project root is available for imports
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.append(str(ROOT_DIR))
+
+from scripts.recruiter_dashboard import init_recruiter_dashboard, render_recruiter_dashboard_page
+
 
 def _load_default_job_description() -> str:
     base = Path(__file__).resolve().parents[1]
@@ -52,6 +54,7 @@ def main() -> None:
 
     state = st.session_state.dashboard_state
     st.session_state.dashboard_state = render_recruiter_dashboard_page(state)
+
 
 if __name__ == "__main__":
     main()

@@ -10,9 +10,10 @@
 # - OCR cleanup, section parsing updates, validation hooks
 # -----------------------------------------------------
 
+import os
 from typing import Dict, Optional
 
-from .extractor import extract_text_from_pdf
+from .extractor import extract_text_from_pdf, extract_text_from_docx
 from .cleaning import clean_ocr_artifacts
 from .sections import (
     extract_full_name,
@@ -27,8 +28,15 @@ from .sections import (
 from .validators import validate_parsed_resume
 
 
-def evaluate_resume(pdf_path: str) -> Dict:
-    resume_text, extraction_mode = extract_text_from_pdf(pdf_path, min_chars=80)
+def evaluate_resume(file_path: str) -> Dict:
+    ext = os.path.splitext(file_path)[1].lower()
+
+    if ext == ".pdf":
+        resume_text, extraction_mode = extract_text_from_pdf(file_path, min_chars=80)
+    elif ext == ".docx":
+        resume_text, extraction_mode = extract_text_from_docx(file_path)
+    else:
+        raise ValueError(f"Unsupported file type: {ext}")
 
     if extraction_mode == "ocr":
         resume_text = clean_ocr_artifacts(resume_text)
@@ -48,16 +56,15 @@ def evaluate_resume(pdf_path: str) -> Dict:
     return resume_data
 
 
-def parse_resume_application(pdf_path: str) -> Optional[Dict]:
+def parse_resume_application(file_path: str) -> Optional[Dict]:
     """
     Main workflow integration for resume parsing.
     Coordinates extraction + parsing.
     """
     try:
-        parsed_data = evaluate_resume(pdf_path)
+        parsed_data = evaluate_resume(file_path)
         parsed_data = validate_parsed_resume(parsed_data)
         return parsed_data
     except Exception as e:
         print(f"Error parsing resume: {e}")
         return None
-    

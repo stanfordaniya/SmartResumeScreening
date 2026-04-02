@@ -14,6 +14,7 @@
 
 import fitz  # PyMuPDF
 import pdfplumber
+from docx import Document
 from typing import List, Tuple
 
 from .ocr import _ocr_pdf_with_pymupdf
@@ -61,3 +62,42 @@ def extract_text_from_pdf(pdf_path: str, min_chars: int = 80) -> Tuple[str, str]
         return ocr_txt.strip(), "ocr"
 
     return (ocr_txt or "").strip(), "fail"
+
+
+def extract_text_from_docx(docx_path: str) -> Tuple[str, str]:
+    """
+    Extract text from a .docx file.
+    Returns: (extracted_text, mode)
+      mode ∈ {"docx", "fail"}
+    """
+    try:
+        parts: List[str] = []
+        doc = Document(docx_path)
+
+        # Read normal paragraph text
+        for para in doc.paragraphs:
+            text = para.text.strip()
+            if text:
+                parts.append(text)
+
+        # Read table text too in case resume content is placed in tables
+        for table in doc.tables:
+            for row in table.rows:
+                row_parts: List[str] = []
+                for cell in row.cells:
+                    cell_text = cell.text.strip()
+                    if cell_text:
+                        row_parts.append(cell_text)
+                if row_parts:
+                    parts.append(" | ".join(row_parts))
+
+        extracted_text = "\n".join(parts).strip()
+
+        if extracted_text:
+            return extracted_text, "docx"
+
+        return "", "fail"
+
+    except Exception as e:
+        print(f"[DOCX ERROR] Failed to extract {docx_path}: {e}")
+        return "", "fail"

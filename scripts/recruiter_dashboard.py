@@ -24,10 +24,25 @@ import tempfile
 import pandas as pd
 import streamlit as st
 
-from matching.interview_questions import generate_recruiter_ready_questions
+from matching.interview_questions import (
+    generate_recruiter_ready_questions,
+    generate_questions_for_ranked_candidates,
+)
 from matching.scoring import convert_cell1_results_to_parsed
 from parsing.pipeline import parse_resume_application
 from ranking.ranker_fair import rank_candidates
+
+# -----------------------------------------------------
+# Aniya Stanford
+# Storage and persistence integration
+# -----------------------------------------------------
+from storage.persistence import (
+    get_db_connection,
+    close_db_connection,
+    insert_parsed_resume,
+    store_ranked_candidates,
+    insert_interview_questions,
+)
 
 
 # -----------------------------------------------------
@@ -318,18 +333,25 @@ def recruiter_dashboard_run(
 # - Fixed temp file handling.
 # - Added JSON-safe preview.
 # - Added fallback char count from _safe_text to avoid raw_text-only dependency.
+# - Updated upload flow so file extension is preserved for PDF and DOCX parsing.
 # -----------------------------------------------------
-def _save_uploaded_pdf(uploaded_file) -> str:
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+def _save_uploaded_resume(uploaded_file) -> str:
+    original_name = getattr(uploaded_file, "name", "")
+    ext = os.path.splitext(original_name)[1].lower()
+
+    if ext not in [".pdf", ".docx"]:
+        raise ValueError(f"Unsupported uploaded file type: {ext}")
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
         tmp.write(uploaded_file.getbuffer())
         return tmp.name
 
 
-def _parse_uploaded_pdfs(uploaded_files: List[Any]) -> List[Dict[str, Any]]:
+def _parse_uploaded_resumes(uploaded_files: List[Any]) -> List[Dict[str, Any]]:
     parsed_resumes: List[Dict[str, Any]] = []
 
     for f in uploaded_files:
-        temp_path = _save_uploaded_pdf(f)
+        temp_path = _save_uploaded_resume(f)
         try:
             parsed = parse_resume_application(temp_path)
 
@@ -347,7 +369,7 @@ def _parse_uploaded_pdfs(uploaded_files: List[Any]) -> List[Dict[str, Any]]:
                     "extraction_mode": "fail",
                 }
 
-            parsed["_source_file"] = getattr(f, "name", "uploaded.pdf")
+            parsed["_source_file"] = getattr(f, "name", "uploaded_resume")
             parsed_resumes.append(parsed)
 
         finally:
@@ -536,14 +558,14 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
     left, center, right = st.columns([1, 2.8, 1])
 
     with center:
-        st.markdown("<h3>Upload Resume PDFs</h3>", unsafe_allow_html=True)
+        st.markdown("<h3>Upload Resume Files</h3>", unsafe_allow_html=True)
 
         st.markdown('<div class="wireframe-upload-box">', unsafe_allow_html=True)
         uploaded_files = st.file_uploader(
-            "Drag and drop PDFs or Browse",
-            type=["pdf"],
+            "Drag and drop PDFs or DOCX files or Browse",
+            type=["pdf", "docx"],
             accept_multiple_files=True,
-            help="PDF only. These files are parsed locally and temp files are deleted after parsing.",
+            help="PDF and DOCX only. These files are parsed locally and temp files are deleted after parsing.",
         )
         st.markdown("</div>", unsafe_allow_html=True)
 
@@ -562,16 +584,85 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
             run_clicked = st.button("Run Screening", use_container_width=True)
 
         if run_clicked:
-            with st.spinner("Parsing and ranking resumes..."):
-                parsed_resumes = _parse_uploaded_pdfs(uploaded_files)
+            if not uploaded_files:
+                st.warning("Please upload at least one PDF or DOCX resume.")
+                return state
+
+            if not _safe_str(state.get("job_description", "")):
+                st.warning("Please enter a job description before running screening.")
+                return state
+
+            with st.spinner("Parsing, ranking, and saving resumes..."):
+                parsed_resumes = _parse_uploaded_resumes(uploaded_files)
                 ingest_candidates(state, parsed_resumes=parsed_resumes)
                 run_ranking(state)
+
+                # -----------------------------------------------------
+                # Aniya Stanford
+                # Storage and persistence integration for dashboard flow
+                # -----------------------------------------------------
+                conn = get_db_connection()
+
+                try:
+                    resume_id_lookup: Dict[str, int] = {}
+
+                    # Store parsed resumes
+                    for parsed_resume in parsed_resumes:
+                        resume_id = insert_parsed_resume(conn, parsed_resume)
+
+                        email_key = (parsed_resume.get("email", "") or "").strip().lower()
+                        name_key = (parsed_resume.get("full_name", "") or "").strip().lower()
+
+                        if email_key:
+                            resume_id_lookup[email_key] = resume_id
+                        elif name_key:
+                            resume_id_lookup[name_key] = resume_id
+
+                    # Store ranked candidates
+                    ranked_candidates = state.get("ranked_candidates", []) or []
+                    store_ranked_candidates(
+                        conn=conn,
+                        ranked_candidates=ranked_candidates,
+                        job_description=state.get("job_description", ""),
+                        resume_id_lookup=resume_id_lookup,
+                    )
+
+                    # Recruiter-ready interview question generation for top candidates
+                    recruiter_question_sets = generate_questions_for_ranked_candidates(
+                        ranked_candidates=ranked_candidates,
+                        parsed_resumes=parsed_resumes,
+                        job_description=state.get("job_description", ""),
+                        top_n=3
+                    )
+
+                    # Store interview question sets
+                    for packet in recruiter_question_sets:
+                        candidate_name = packet.get("candidate_name", "") or ""
+                        reviewed_questions = packet.get("reviewed_questions", {}) or {}
+
+                        email_value = ""
+                        for parsed_resume in parsed_resumes:
+                            parsed_name = (parsed_resume.get("full_name", "") or "").strip().lower()
+                            if parsed_name == candidate_name.strip().lower():
+                                email_value = parsed_resume.get("email", "") or ""
+                                break
+
+                        insert_interview_questions(
+                            conn=conn,
+                            candidate_name=candidate_name,
+                            email=email_value,
+                            job_description=state.get("job_description", ""),
+                            questions=reviewed_questions,
+                        )
+
+                finally:
+                    close_db_connection(conn)
 
                 # Aniya Stanford UI UPDATE:
                 # - Move directly to results wireframe when screening finishes.
                 state["_current_screen"] = "results"
 
-            st.success(f"Screening complete. Parsed {len(parsed_resumes)} resume(s).")
+            st.success(f"Screening complete. Parsed {len(parsed_resumes)} resume(s) and saved results to the database.")
 
             # Aniya Stanford UI UPDATE:
             # - Force immediate screen transition after upload + ranking.
@@ -606,7 +697,6 @@ def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
 
     with top_right:
         st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-
 
     visible = state.get("ranked_candidates", [])
 
@@ -678,7 +768,6 @@ def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
                 st.rerun()
 
         st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
-
 
 
 # -----------------------------------------------------
@@ -793,6 +882,7 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
             st.write(f"• {q}")
     else:
         st.write("No interview questions available.")
+
 
 # -----------------------------------------------------
 # Terrence Wesh

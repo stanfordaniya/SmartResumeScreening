@@ -38,7 +38,7 @@ def main():
     parsed_resumes = []
 
     for fn in sorted(os.listdir(resumes_dir)):
-        if not fn.lower().endswith(".pdf"):
+        if not fn.lower().endswith((".pdf", ".docx")):
             continue
 
         pdf_path = str(resumes_dir / fn)
