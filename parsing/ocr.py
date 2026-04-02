@@ -70,4 +70,14 @@ def _ocr_pdf_with_pymupdf(pdf_path: str, dpi: int = 300) -> str:
 
             text_parts.append(ocr_text or "")
 
+    return "\n".join(text_parts).strip()=mat, alpha=False)
+
+            # Convert pixmap to PIL image
+            img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+
+            # Run Tesseract OCR
+            ocr_text = pytesseract.image_to_string(img)
+
+            text_parts.append(ocr_text or "")
+
     return "\n".join(text_parts).strip()
