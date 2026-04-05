@@ -823,7 +823,13 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
     st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
 
     st.markdown("## Score Breakdown")
-    section_rows = [{"section": k.replace("_", " ").title(), "score": v} for k, v in (profile["section_scores"] or {}).items()]
+    section_rows = [
+        {
+            "section": k.replace("_", " ").title(),
+            "score": f"{_score_to_percent(v)}%"
+        }
+        for k, v in (profile["section_scores"] or {}).items()
+    ]
     if section_rows:
         st.dataframe(pd.DataFrame(section_rows), use_container_width=True, hide_index=True)
     else:
@@ -832,7 +838,32 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
     st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
 
     st.markdown("## Explanation")
-    st.write(profile["reason_summary"] or "No explanation available.")
+
+    import re
+
+    summary = profile["reason_summary"] or ""
+    summary = re.sub(r"\b\w+=\d*\.?\d+\b,?\s*", "", summary).strip(" ,")
+
+    if summary:
+        st.write(summary)
+
+    if profile["top_sections"]:
+        strongest = [
+            section.replace("_", " ").title()
+            for section, _ in profile["top_sections"][:2]
+        ]
+        st.write(f"This candidate shows strongest alignment in {', '.join(strongest)}.")
+
+        st.write("Top Matching Sections:")
+        for section, score in profile["top_sections"]:
+            st.write(f"- {section.replace('_', ' ').title()}: {_score_to_percent(score)}%")
+
+    if profile["missing_sections"]:
+        st.write("Missing or Weak Areas:")
+        for section in profile["missing_sections"]:
+            st.write(f"- {section.replace('_', ' ')}")
+
+    st.write("Technical Details:")
 
     explanation_cols = st.columns(2)
     with explanation_cols[0]:
@@ -841,9 +872,6 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
     with explanation_cols[1]:
         st.write(f"Used TF-IDF Fallback: {profile['flags']['used_tfidf_fallback']}")
         st.write(f"Quality Penalty Applied: {profile['flags']['quality_penalty_applied']}")
-
-    if profile["missing_sections"]:
-        st.write("Missing Resume Sections:", ", ".join(profile["missing_sections"]))
 
     st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
 

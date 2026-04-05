@@ -48,7 +48,7 @@ def _ocr_pdf_with_pymupdf(pdf_path: str, dpi: int = 300) -> str:
         dpi: Resolution scaling for OCR clarity (default 300).
 
     Returns:
-        Extracted text from the entire PDF.
+        Extracted text from the entire PDF. 
     """
 
     text_parts: List[str] = []
