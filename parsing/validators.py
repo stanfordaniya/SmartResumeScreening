@@ -8,8 +8,11 @@
 # - Extraction QA approach (text vs OCR vs fail)
 # -----------------------------------------------------
 
+import logging
+
 from typing import Dict
 
+logger = logging.getLogger(__name__)
 
 def validate_parsed_resume(parsed_data: Dict) -> Dict:
     parsed_data.setdefault("full_name", "")
@@ -22,6 +25,11 @@ def validate_parsed_resume(parsed_data: Dict) -> Dict:
     parsed_data.setdefault("relevant_coursework", [])
     parsed_data.setdefault("raw_text", "")
     parsed_data.setdefault("extraction_mode", "fail")
+    
+    # Check if extraction failed
+    if parsed_data.get("extraction_mode") == "fail":
+        logger.warning("Resume extraction failed - no usable text extracted")
+    
     return parsed_data
 
 
