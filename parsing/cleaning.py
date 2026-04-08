@@ -8,10 +8,14 @@
 
 import re
 
-
+#bullets like o, 0, repeated spaces, too many blank lines are now cleaned up - James (4/8/2026)
 def clean_ocr_artifacts(text: str) -> str:
     """
-    OCR often turns bullets into 'e ' at the start of lines.
-    Convert those to '- ' so the output is easier to read and parse.
+    OCR often turns bullets into short stray characters at the start of lines.
+    Normalize a few common cases so the output is easier to read and parse.
     """
-    return re.sub(r"(?m)^\s*e\s+", "- ", text)
+    text = re.sub(r"(?m)^\s*e\s+", "- ", text)
+    text = re.sub(r"(?m)^\s*[oO0]\s+", "- ", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()

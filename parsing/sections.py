@@ -12,27 +12,41 @@
 import re
 from typing import List
 
-
+#James added more section_header terms for more accuracy 4/8/2026
 SECTION_HEADERS = {
     "education": [
         r"education",
         r"academic background",
         r"academics",
+        r"educational background",
+        r"academic history",
+        r"education\s*&\s*training",
+        r"education\s+and\s+training",
     ],
     "work_experience": [
         r"work experience",
         r"professional experience",
         r"employment",
-        r"experience",
         r"relevant experience",
         r"related experience",
         r"professional background",
         r"work history",
+        r"employment history",
+        r"career history",
+        r"professional history",
+        r"career experience",
+        r"work background",
+        r"military experience",
     ],
     "projects": [
         r"projects",
         r"project experience",
         r"selected projects",
+        r"professional accomplishments",
+        r"project highlights",
+        r"academic projects",
+        r"personal projects",
+        r"project work",
     ],
     "leadership": [
         r"leadership",
@@ -40,6 +54,11 @@ SECTION_HEADERS = {
         r"leadership\s+and\s+activities",
         r"activities",
         r"involvement",
+        r"professional affiliations",
+        r"professional affiliation",
+        r"affiliations",
+        r"campus involvement",
+        r"extracurricular activities",
     ],
     "skills": [
         r"skills",
@@ -48,25 +67,50 @@ SECTION_HEADERS = {
         r"competencies",
         r"skills\s*&\s*interests",
         r"skills\s+and\s+interests",
+        r"computer skills",
+        r"technical proficiencies",
+        r"technical competencies",
+        r"key skills",
+        r"areas of expertise",
+        r"technologies",
+        r"tools",
+        r"technical toolkit",
+        r"software",
+        r"software skills",
     ],
     "relevant_coursework": [
         r"relevant coursework",
         r"selected coursework",
         r"coursework",
+        r"related coursework",
     ],
     "certifications": [
         r"certifications",
         r"licenses",
         r"certifications\s*&\s*licenses",
+        r"certifications\s+and\s+licenses",
+        r"professional certifications",
+        r"certificates",
+        r"licenses\s*&\s*certifications",
+        r"licenses\s+and\s+certifications",
+        r"credentials",
     ],
     "summary": [
         r"summary",
         r"professional summary",
         r"objective",
+        r"highlights of qualifications",
+        r"summary of qualifications",
+        r"profile",
+        r"professional profile",
+        r"career summary",
+        r"professional overview",
+        r"qualifications summary",
     ],
     "awards": [
         r"awards",
         r"honors",
+        r"achievements",
     ],
 }
 
@@ -172,36 +216,60 @@ def extract_phone_number(text: str) -> str:
     m = re.search(r"(\+?1[\s\-\.]?)?\(?\d{3}\)?[\s\-\.]?\d{3}[\s\-\.]?\d{4}", text)
     return m.group(0) if m else ""
 
-
+#James updated for for more accurate matching
 def extract_full_name(text: str) -> str:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+
+    for ln in lines[:8]:
+        if "@" in ln:
+            continue
+        if re.search(r"(\+?1[\s\-\.]?)?\(?\d{3}\)?[\s\-\.]?\d{3}[\s\-\.]?\d{4}", ln):
+            continue
+        if any(_is_header(ln, patterns) for patterns in SECTION_HEADERS.values()):
+            continue
+
+        cleaned = re.sub(r"\b(MBA|CPA|PMP|PHD|M\.S\.|B\.S\.)\b\.?", "", ln, flags=re.IGNORECASE).strip(" ,|-")
+        words = re.findall(r"[A-Za-z][A-Za-z'.-]*", cleaned)
+
+        if 2 <= len(words) <= 5:
+            return cleaned[:80]
+
     return lines[0][:80] if lines else ""
 
-
+#Update to the following sections to increase lines of returned content
 def extract_education(text: str) -> List[str]:
-    return _extract_section(text, "education", max_lines=14)
+    return _extract_section(text, "education", max_lines=18)
 
 
 def extract_work_experience(text: str) -> List[str]:
-    return _extract_section(text, "work_experience", max_lines=24)
+    return _extract_section(text, "work_experience", max_lines=30)
 
 
 def extract_projects(text: str) -> List[str]:
-    return _extract_section(text, "projects", max_lines=22)
+    return _extract_section(text, "projects", max_lines=28)
 
-
+#James improved section (4/8/2026): expand the label matching slightly and allow additional delimiters such as semicolons, pipes, and bullets.
 def extract_skills(text: str) -> List[str]:
     skills_block = _extract_section(text, "skills", max_lines=20)
     if not skills_block:
         return []
 
     combined = " ".join(skills_block)
-    tech_match = re.search(r"\btechnical\s*:\s*(.+)", combined, flags=re.IGNORECASE)
+
+    tech_match = re.search(
+        r"\b(?:technical|skills?|computer skills|technical skills|technical proficiencies)\s*:\s*(.+)",
+        combined,
+        flags=re.IGNORECASE
+    )
     if tech_match:
         tech_part = tech_match.group(1)
-        tech_part = re.split(r"\binterests\s*:\s*", tech_part, maxsplit=1, flags=re.IGNORECASE)[0]
-        items = [s.strip() for s in tech_part.split(",") if s.strip()]
+        tech_part = re.split(r"\binterests?\s*:\s*", tech_part, maxsplit=1, flags=re.IGNORECASE)[0]
+        items = [s.strip(" :-") for s in re.split(r"[,;|•]", tech_part) if s.strip()]
         return items[:40]
+
+    fallback_items = [s.strip(" :-") for s in re.split(r"[,;|•]", combined) if s.strip()]
+    if len(fallback_items) > 1:
+        return fallback_items[:20]
 
     return skills_block
 

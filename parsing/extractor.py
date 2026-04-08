@@ -81,7 +81,9 @@ def extract_text_from_docx(docx_path: str) -> Tuple[str, str]:
                 parts.append(text)
 
         # Read table text too in case resume content is placed in tables
+        # Cleaned up table extraction formatting. James 4/8/2026
         for table in doc.tables:
+            parts.append("[TABLE]")
             for row in table.rows:
                 row_parts: List[str] = []
                 for cell in row.cells:
@@ -89,7 +91,9 @@ def extract_text_from_docx(docx_path: str) -> Tuple[str, str]:
                     if cell_text:
                         row_parts.append(cell_text)
                 if row_parts:
-                    parts.append(" | ".join(row_parts))
+                    parts.append(" || ".join(row_parts))
+
+
 
         extracted_text = "\n".join(parts).strip()
 
