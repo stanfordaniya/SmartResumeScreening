@@ -84,9 +84,8 @@ Windows: winget install -e --id UB-Mannheim.TesseractOCR (native binary, not sur
 MAC using Homebrew: brew install tesseract  
 (If homebrew is not installed, run: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 
-Linux (or Colab) install TesseractOCR:
-sudo apt update
-sudo apt install -y tesseract-ocr
+Linux (Ubuntu) install TesseractOCR:
+sudo apt update && sudo apt install -y tesseract-ocr
 
 Run the demo script:
 
