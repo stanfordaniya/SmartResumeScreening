@@ -22,7 +22,6 @@ from storage.persistence import (
     insert_interview_questions,
 )
 
-
 def main():
     base = Path(__file__).resolve().parents[1]
     resumes_dir = base / "data" / "resumes"

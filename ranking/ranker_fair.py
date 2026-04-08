@@ -21,6 +21,9 @@ from .criteria import CANDIDATE_RANKING_CRITERIA, get_ranking_weights
 # - Shared helpers from matching layer (conversion + TF-IDF fallback)
 from matching.scoring import convert_cell1_results_to_parsed
 from matching.tfidf import compute_similarity_score
+import re
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 
 # James Sharman:
 # - SentenceTransformer model object (embeddings)
@@ -29,6 +32,22 @@ from matching.embeddings import embedding_model
 
 RANK_SECTIONS_DEFAULT = ["work_experience", "skills", "projects", "education", "relevant_coursework"]
 
+# Simple stopword set for TF-IDF preprocessing
+stopwords = set([
+    "a","an","the","and","or","but","if","while","of","at","by","for","with","about",
+    "against","between","into","through","during","before","after","to","from","in","on",
+    "off","over","under","then","once","here","there","when","where","why","how","all",
+    "any","both","each","few","more","most","other","some","such","no","nor","not","only",
+    "own","same","so","than","too","very","can","will","just"
+])
+
+def preprocess_text(text: str) -> str:
+    """Lowercase, remove punctuation, remove stopwords."""
+    text = str(text or "").lower()
+    text = re.sub(r"[^\w\s]", " ", text)  # remove punctuation
+    tokens = text.split()
+    tokens = [t for t in tokens if t not in stopwords]
+    return " ".join(tokens)
 
 def _safe_text(val: Any) -> str:
     """
@@ -246,16 +265,42 @@ def rank_candidates(
             penalty_applied = quality_penalty
             overall = round(max(0.0, overall - penalty_applied), 4)
 
-        # TF-IDF fallback if embeddings are not available
-        used_fallback = False
-        fallback_note = ""
-        if not model_ready:
-            used_fallback = True
-            raw_text = _safe_text(p.get("raw_text", ""))
-            overall = float(compute_similarity_score(raw_text, job_description)) if raw_text else 0.0
-            overall = round(float(overall), 4)
-            fallback_note = "TF-IDF fallback used (embedding_model not available)"
+        # Hybrid scoring: embeddings + section-aware TF-IDF
+        used_fallback = not model_ready  # True if embeddings not available
+        fallback_note = "TF-IDF hybrid used for boost"
 
+        try:
+            # Compute per-section TF-IDF
+            tfidf_section_scores = {}
+            job_text_preprocessed = preprocess_text(job_description)
+            for sec in sections:
+                candidate_text = preprocess_text(_safe_text(p.get(sec, "")))
+                if not candidate_text:
+                    tfidf_section_scores[sec] = 0.0
+                    continue
+
+                vectorizer = TfidfVectorizer()
+                vectorizer.fit([job_text_preprocessed, candidate_text])
+                job_vec = vectorizer.transform([job_text_preprocessed])
+                cand_vec = vectorizer.transform([candidate_text])
+                tfidf_section_scores[sec] = float(cosine_similarity(cand_vec, job_vec)[0][0])
+
+            # Combine embedding score and TF-IDF per section
+            combined_section_scores = {}
+            for sec in sections:
+                emb_score = sec_scores.get(sec, 0.0)
+                tfidf_score = tfidf_section_scores.get(sec, 0.0)
+                combined_section_scores[sec] = round(0.85 * emb_score + 0.15 * tfidf_score, 4)
+
+            # Weighted overall score using same weights
+            overall = sum(combined_section_scores.get(s, 0.0) * weight_used.get(s, 0.0) for s in sections)
+            overall = round(overall, 4)
+
+            sec_scores = combined_section_scores  # update for reason_summary
+        except Exception:
+            # Fallback if TF-IDF fails
+            overall = round(overall, 4)
+        
         # Explainability: top sections
         top_sections = sorted(sec_scores.items(), key=lambda kv: kv[1], reverse=True)[:3]
         top_sections_str = fallback_note or (
