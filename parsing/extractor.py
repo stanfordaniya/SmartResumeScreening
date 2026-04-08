@@ -12,10 +12,12 @@
 # - Removed textExtractor.py dependency, kept built-in hybrid extractor
 # -----------------------------------------------------
 
+import os
 import fitz  # PyMuPDF
 import pdfplumber
 from docx import Document
 from typing import List, Tuple
+from .exceptions import FileValidationError, ExtractionError
 
 from .ocr import _ocr_pdf_with_pymupdf
 
@@ -46,15 +48,28 @@ def extract_text_from_pdf(pdf_path: str, min_chars: int = 80) -> Tuple[str, str]
     Returns: (extracted_text, mode)
       mode ∈ {"text", "ocr", "fail"}
     """
+    # Validate file exists and is readable
+    if not os.path.exists(pdf_path):
+        raise FileValidationError(f"PDF file not found: {pdf_path}")
+    
+    if not os.path.isfile(pdf_path):
+        raise FileValidationError(f"Path is not a file: {pdf_path}")
+    
     # 1) Try embedded text (fastest, best quality)
-    txt = _extract_text_pymupdf(pdf_path)
-    if len(txt.strip()) >= min_chars:
-        return txt.strip(), "text"
+    try:
+        txt = _extract_text_pymupdf(pdf_path)
+        if len(txt.strip()) >= min_chars:
+            return txt.strip(), "text"
+    except Exception as e:
+        print(f"[PyMuPDF Error] {e}")
 
     # 2) Try pdfplumber as a second embedded-text attempt
-    txt2 = _extract_text_pdfplumber(pdf_path)
-    if len(txt2.strip()) >= min_chars:
-        return txt2.strip(), "text"
+    try:
+        txt2 = _extract_text_pdfplumber(pdf_path)
+        if len(txt2.strip()) >= min_chars:
+            return txt2.strip(), "text"
+    except Exception as e:
+        print(f"[pdfplumber Error] {e}")
 
     # 3) OCR fallback (for scanned/image PDFs)
     ocr_txt = _ocr_pdf_with_pymupdf(pdf_path, dpi=300)
