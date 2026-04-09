@@ -11,6 +11,8 @@
 # -----------------------------------------------------
 
 import os
+import logging
+from .exceptions import FileValidationError, ExtractionError, ValidationError
 from typing import Dict, Optional
 
 from .extractor import extract_text_from_pdf, extract_text_from_docx
@@ -26,6 +28,10 @@ from .sections import (
     extract_relevant_coursework,
 )
 from .validators import validate_parsed_resume
+
+# Set up logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 
 def evaluate_resume(file_path: str) -> Dict:
@@ -65,6 +71,12 @@ def parse_resume_application(file_path: str) -> Optional[Dict]:
         parsed_data = evaluate_resume(file_path)
         parsed_data = validate_parsed_resume(parsed_data)
         return parsed_data
+    except FileValidationError as e:
+        logger.error(f"File validation failed: {e}")
+        return None
+    except ExtractionError as e:
+        logger.error(f"Extraction failed: {e}")
+        return None
     except Exception as e:
-        print(f"Error parsing resume: {e}")
+        logger.error(f"Unexpected error during parsing: {e}")
         return None

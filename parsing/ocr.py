@@ -16,6 +16,7 @@ import os
 import shutil
 from PIL import Image
 from typing import List
+from .exceptions import OCRError
 
 # -----------------------------------------------------
 # Aniya Stanford
@@ -30,7 +31,8 @@ if tesseract_path:
 elif os.name == "nt":
     pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 else:
-    raise RuntimeError("Tesseract is not installed or not in PATH.")
+    # Instead of raising an error, set to None and handle later
+    pytesseract.pytesseract.tesseract_cmd = None
 
 
 def _ocr_pdf_with_pymupdf(pdf_path: str, dpi: int = 300) -> str:
@@ -50,6 +52,11 @@ def _ocr_pdf_with_pymupdf(pdf_path: str, dpi: int = 300) -> str:
     Returns:
         Extracted text from the entire PDF. 
     """
+    
+    # Check if Tesseract is available
+    if pytesseract.pytesseract.tesseract_cmd is None:
+        print("[OCR Warning] Tesseract not found. Skipping OCR.")
+        return ""
 
     text_parts: List[str] = []
 
@@ -57,17 +64,26 @@ def _ocr_pdf_with_pymupdf(pdf_path: str, dpi: int = 300) -> str:
     zoom = dpi / 72
     mat = fitz.Matrix(zoom, zoom)
 
-    with fitz.open(pdf_path) as doc:
-        for page in doc:
-            # Render page to an image
-            pix = page.get_pixmap(matrix=mat, alpha=False)
+    try:
+        with fitz.open(pdf_path) as doc:
+            for page_num, page in enumerate(doc):
+                try:
+                    # Render page to an image
+                    pix = page.get_pixmap(matrix=mat, alpha=False)
 
-            # Convert pixmap to PIL image
-            img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                    # Convert pixmap to PIL image
+                    img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
 
-            # Run Tesseract OCR
-            ocr_text = pytesseract.image_to_string(img)
+                    # Run Tesseract OCR
+                    ocr_text = pytesseract.image_to_string(img)
 
-            text_parts.append(ocr_text or "")
+                    text_parts.append(ocr_text or "")
+                except Exception as e:
+                    print(f"[OCR Page Error] Failed to OCR page {page_num}: {e}")
+                    continue
 
-    return "\n".join(text_parts).strip()
+        return "\n".join(text_parts).strip()
+    
+    except Exception as e:
+        print(f"[OCR Error] Failed to process PDF: {e}")
+        return ""
