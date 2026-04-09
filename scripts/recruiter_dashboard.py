@@ -14,19 +14,43 @@
 # 7) Fixed Streamlit table rendering issues for dict values by converting to rows/DataFrames.
 # 8) Added optional interview question panel using Cell 4 pipeline.
 # 9) Repaired Terrence’s usability checks and simple console summary so they work.
+# 10) Aniya Stanford:
+#     - Improved system performance and processing flow
+#     - Removed interview question generation from initial upload flow
+#     - Added on-demand interview question generation in detail view
+#     - Added timing logs for parse, rank, save, total, and question generation
+#     - Added question cache to avoid repeated heavy processing
+# 11) Aniya Stanford:
+#     - Added project-root path fix so Streamlit can resolve package imports
+#       when recruiter_dashboard.py is run directly
+# 12) Aniya Stanford:
+#     - Added Streamlit entry point so the dashboard renders directly
+#     - Hid Streamlit top chrome/header to remove the black bar
+#     - Removed review notes and validation summary from candidate detail view
 # -----------------------------------------------------
 
 from typing import Dict, List, Any, Optional
 import json
 import os
+import sys
 import tempfile
+import time
+import re
+
+# -----------------------------------------------------
+# Aniya Stanford
+# Streamlit import-path fix
+# CHANGED:
+# - Add the project root to sys.path so direct Streamlit execution can
+#   import matching, parsing, ranking, and storage packages correctly.
+# -----------------------------------------------------
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import pandas as pd
 import streamlit as st
 
 from matching.interview_questions import (
     generate_recruiter_ready_questions,
-    generate_questions_for_ranked_candidates,
 )
 from matching.scoring import convert_cell1_results_to_parsed
 from parsing.pipeline import parse_resume_application
@@ -41,7 +65,6 @@ from storage.persistence import (
     close_db_connection,
     insert_parsed_resume,
     store_ranked_candidates,
-    insert_interview_questions,
 )
 
 
@@ -73,6 +96,15 @@ def _candidate_key(candidate: Dict[str, Any]) -> str:
     return email if email else name
 
 
+def _question_cache_key(candidate: Dict[str, Any], job_description: str) -> str:
+    # Aniya Stanford PERFORMANCE UPDATE:
+    # - Stable cache key so interview questions are not regenerated
+    #   every time the detail page rerenders.
+    candidate_key = _candidate_key(candidate)
+    jd_key = _safe_str(job_description).strip().lower()
+    return f"{candidate_key}::{jd_key}"
+
+
 def _log(state: Dict[str, Any], event: str, detail: Dict[str, Any]) -> None:
     state.setdefault("audit_log", [])
     state["audit_log"].append({"event": event, "detail": detail})
@@ -96,6 +128,7 @@ def _dash_defaults() -> Dict[str, Any]:
         "_filtered_cache": [],       # NEW: cache visible candidates after filters
         "_last_rank_count": 0,       # NEW: lightweight audit/debug
         "_current_screen": "upload", # Aniya Stanford UI UPDATE: supports upload/results/detail views
+        "_question_cache": {},       # Aniya Stanford PERFORMANCE UPDATE: cache generated interview questions
     }
 
 
@@ -395,12 +428,13 @@ def _apply_wireframe_style() -> None:
         }
 
         .block-container {
-            padding-top: 1.5rem;
+            padding-top: 1.0rem;
             padding-bottom: 2rem;
             max-width: 1050px;
         }
 
-        h1, h2, h3, h4, h5, h6, p, label, div, span {
+        /* FIX: removed div, span (was overriding Streamlit internals) */
+        h1, h2, h3, h4, h5, h6, p, label {
             color: black !important;
         }
 
@@ -493,9 +527,7 @@ def _apply_wireframe_style() -> None:
             font-weight: 600 !important;
         }
 
-        /* Aniya Stanford UI UPDATE:
-        - Force Streamlit uploader to visually match the wireframe instead of the darker default drop zone.
-        */
+        /* File uploader styling */
         [data-testid="stFileUploader"] {
             background: transparent !important;
         }
@@ -530,6 +562,25 @@ def _apply_wireframe_style() -> None:
             color: black !important;
             border: 1px solid #c2c2c2 !important;
         }
+
+        /* Hide Streamlit header (black bar fix) */
+        [data-testid="stHeader"] {
+            display: none !important;
+        }
+
+        [data-testid="stToolbar"] {
+            display: none !important;
+        }
+
+        #MainMenu {
+            visibility: hidden !important;
+        }
+
+        header {
+            visibility: hidden !important;
+            height: 0px !important;
+        }
+
         </style>
         """,
         unsafe_allow_html=True,
@@ -550,6 +601,11 @@ def _score_to_percent(score: float) -> int:
 # -----------------------------------------------------
 # Aniya Stanford UI UPDATE
 # Upload screen styled to match wireframe 1
+#
+# PERFORMANCE CHANGED:
+# - Initial upload flow now does only parse -> rank -> save.
+# - Interview question generation was removed from this first run.
+# - Added timing logs for parse, rank, save, and total screening time.
 # -----------------------------------------------------
 def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
     st.markdown("<h1 style='text-align:center;'>Smart Resume Screening</h1>", unsafe_allow_html=True)
@@ -593,14 +649,26 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
                 return state
 
             with st.spinner("Parsing, ranking, and saving resumes..."):
+                start_total = time.time()
+
+                start_parse = time.time()
                 parsed_resumes = _parse_uploaded_resumes(uploaded_files)
+                parse_time = time.time() - start_parse
+
+                start_rank = time.time()
                 ingest_candidates(state, parsed_resumes=parsed_resumes)
                 run_ranking(state)
+                rank_time = time.time() - start_rank
 
                 # -----------------------------------------------------
                 # Aniya Stanford
                 # Storage and persistence integration for dashboard flow
+                #
+                # PERFORMANCE CHANGED:
+                # - Save only parsed resumes and ranked candidates here.
+                # - Do not generate interview questions during initial upload.
                 # -----------------------------------------------------
+                start_save = time.time()
                 conn = get_db_connection()
 
                 try:
@@ -627,36 +695,32 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
                         resume_id_lookup=resume_id_lookup,
                     )
 
-                    # Recruiter-ready interview question generation for top candidates
-                    recruiter_question_sets = generate_questions_for_ranked_candidates(
-                        ranked_candidates=ranked_candidates,
-                        parsed_resumes=parsed_resumes,
-                        job_description=state.get("job_description", ""),
-                        top_n=3
-                    )
-
-                    # Store interview question sets
-                    for packet in recruiter_question_sets:
-                        candidate_name = packet.get("candidate_name", "") or ""
-                        reviewed_questions = packet.get("reviewed_questions", {}) or {}
-
-                        email_value = ""
-                        for parsed_resume in parsed_resumes:
-                            parsed_name = (parsed_resume.get("full_name", "") or "").strip().lower()
-                            if parsed_name == candidate_name.strip().lower():
-                                email_value = parsed_resume.get("email", "") or ""
-                                break
-
-                        insert_interview_questions(
-                            conn=conn,
-                            candidate_name=candidate_name,
-                            email=email_value,
-                            job_description=state.get("job_description", ""),
-                            questions=reviewed_questions,
-                        )
-
                 finally:
                     close_db_connection(conn)
+
+                save_time = time.time() - start_save
+                total_time = time.time() - start_total
+
+                # -----------------------------------------------------
+                # Aniya Stanford PERFORMANCE UPDATE
+                # Lightweight timing logs for performance visibility
+                # -----------------------------------------------------
+                print(f"Parse time: {parse_time:.2f}s")
+                print(f"Rank time: {rank_time:.2f}s")
+                print(f"Save time: {save_time:.2f}s")
+                print(f"Total screening time: {total_time:.2f}s")
+
+                _log(
+                    state,
+                    "screening_timing",
+                    {
+                        "parse_time_sec": round(parse_time, 2),
+                        "rank_time_sec": round(rank_time, 2),
+                        "save_time_sec": round(save_time, 2),
+                        "total_time_sec": round(total_time, 2),
+                        "resume_count": len(parsed_resumes),
+                    },
+                )
 
                 # Aniya Stanford UI UPDATE:
                 # - Move directly to results wireframe when screening finishes.
@@ -780,6 +844,12 @@ def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
 # Aniya Stanford UI UPDATE:
 # - Redesigned detail screen to match wireframe 3
 # - Added back button and larger score display
+#
+# PERFORMANCE CHANGED:
+# - Interview questions are no longer generated automatically on page load.
+# - Added button-based generation only when the recruiter requests it.
+# - Added question caching so rerenders do not repeat heavy work.
+# - Added timing log for question generation.
 # -----------------------------------------------------
 def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
     candidate = state.get("selected_candidate")
@@ -839,8 +909,6 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
 
     st.markdown("## Explanation")
 
-    import re
-
     summary = profile["reason_summary"] or ""
     summary = re.sub(r"\b\w+=\d*\.?\d+\b,?\s*", "", summary).strip(" ,")
 
@@ -877,21 +945,52 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
 
     st.markdown("## Interview Questions")
 
-    questions_out = None
-    if parsed_resume is not None:
+    if parsed_resume is None:
+        st.write("Interview questions could not be generated for this candidate.")
+        return
+
+    # -----------------------------------------------------
+    # Aniya Stanford PERFORMANCE UPDATE
+    # - Check cache first so previously generated questions are reused.
+    # -----------------------------------------------------
+    cache_key = _question_cache_key(candidate, state.get("job_description", ""))
+    question_cache = state.setdefault("_question_cache", {})
+    questions_out = question_cache.get(cache_key)
+
+
+    # -----------------------------------------------------
+    # Aniya Stanford PERFORMANCE UPDATE
+    # - Generate only when the recruiter clicks the button.
+    # -----------------------------------------------------
+    if st.button("Generate Interview Questions", key=f"gen_q_{_candidate_key(candidate)}", use_container_width=True):
+        start_questions = time.time()
         with st.spinner("Preparing interview questions..."):
             questions_out = generate_recruiter_ready_questions(
                 parsed_resume=parsed_resume,
                 job_description=state.get("job_description", "")
             )
+        question_time = time.time() - start_questions
+
+        print(f"Interview question generation time: {question_time:.2f}s")
+
+        _log(
+            state,
+            "question_generation_timing",
+            {
+                "candidate": profile["full_name"],
+                "candidate_key": _candidate_key(candidate),
+                "question_time_sec": round(question_time, 2),
+            },
+        )
+
+        if questions_out:
+            question_cache[cache_key] = questions_out
 
     if not questions_out:
-        st.write("Interview questions could not be generated for this candidate.")
+        st.write("Click the button above to generate interview questions.")
         return
 
     reviewed = questions_out.get("reviewed_questions", {})
-    notes = questions_out.get("review_notes", [])
-    validation_report = questions_out.get("validation_report", {})
 
     question_list: List[str] = []
     for section_key in [
@@ -1037,3 +1136,15 @@ def render_recruiter_dashboard_page(state: Dict[str, Any]) -> Dict[str, Any]:
         recruiter_upload_panel(state)
 
     return state
+
+
+# -----------------------------------------------------
+# Streamlit app entry point
+# Aniya Stanford:
+# - Initialize persistent dashboard state
+# - Render the recruiter dashboard page
+# -----------------------------------------------------
+if "dashboard_state" not in st.session_state:
+    st.session_state["dashboard_state"] = init_recruiter_dashboard()
+
+render_recruiter_dashboard_page(st.session_state["dashboard_state"])

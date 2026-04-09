@@ -8,50 +8,64 @@
 # - Fairness and transparency ranking logic
 # - Renormalize weights across available sections
 # - Batch embedding for speed
+# - Integrated fallback scoring consistency
+# - Integrated top_n filtering into main ranking flow
+# - Updated lazy embedding model integration for better system performance
 # -----------------------------------------------------
 
 from typing import Dict, List, Any, Optional, Tuple
 import numpy as np
+import re
 
 # Terrence Wesh:
 # - Ranking criteria weights (single source of truth)
 from .criteria import CANDIDATE_RANKING_CRITERIA, get_ranking_weights
 
 # Neal Valdez / Ada Guo:
-# - Shared helpers from matching layer (conversion + TF-IDF fallback)
+# - Shared helpers from matching layer
 from matching.scoring import convert_cell1_results_to_parsed
 from matching.tfidf import compute_similarity_score
-import re
+
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 # James Sharman:
 # - SentenceTransformer model object (embeddings)
-from matching.embeddings import embedding_model
+# Aniya Stanford PERFORMANCE UPDATE:
+# - Use lazy getter instead of directly importing a model instance.
+from matching.embeddings import get_embedding_model
 
 
-RANK_SECTIONS_DEFAULT = ["work_experience", "skills", "projects", "education", "relevant_coursework"]
+RANK_SECTIONS_DEFAULT = [
+    "work_experience",
+    "skills",
+    "projects",
+    "education",
+    "relevant_coursework",
+]
 
 # Simple stopword set for TF-IDF preprocessing
 stopwords = set([
-    "a","an","the","and","or","but","if","while","of","at","by","for","with","about",
-    "against","between","into","through","during","before","after","to","from","in","on",
-    "off","over","under","then","once","here","there","when","where","why","how","all",
-    "any","both","each","few","more","most","other","some","such","no","nor","not","only",
-    "own","same","so","than","too","very","can","will","just"
+    "a", "an", "the", "and", "or", "but", "if", "while", "of", "at", "by", "for",
+    "with", "about", "against", "between", "into", "through", "during", "before",
+    "after", "to", "from", "in", "on", "off", "over", "under", "then", "once",
+    "here", "there", "when", "where", "why", "how", "all", "any", "both", "each",
+    "few", "more", "most", "other", "some", "such", "no", "nor", "not", "only",
+    "own", "same", "so", "than", "too", "very", "can", "will", "just"
 ])
+
 
 def preprocess_text(text: str) -> str:
     """Lowercase, remove punctuation, remove stopwords."""
     text = str(text or "").lower()
-    text = re.sub(r"[^\w\s]", " ", text)  # remove punctuation
+    text = re.sub(r"[^\w\s]", " ", text)
     tokens = text.split()
     tokens = [t for t in tokens if t not in stopwords]
     return " ".join(tokens)
 
+
 def _safe_text(val: Any) -> str:
     """
-    Aniya Stanford:
     Normalize section values into a safe string format for scoring.
     """
     if val is None:
@@ -63,8 +77,7 @@ def _safe_text(val: Any) -> str:
 
 def _cosine_sim_np(a: np.ndarray, b: np.ndarray) -> float:
     """
-    Neal Valdez / Aniya Stanford:
-    Numpy cosine similarity helper (used for embedding similarity scoring).
+    Numpy cosine similarity helper for embedding similarity scoring.
     """
     if a.size == 0 or b.size == 0:
         return 0.0
@@ -74,9 +87,11 @@ def _cosine_sim_np(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.dot(a, b) / denom)
 
 
-def _normalize_weights_for_available_sections(weights: Dict[str, float], available_sections: List[str]) -> Dict[str, float]:
+def _normalize_weights_for_available_sections(
+    weights: Dict[str, float],
+    available_sections: List[str]
+) -> Dict[str, float]:
     """
-    Aniya Stanford:
     Fairness fix: renormalize weights over available sections only.
     Missing sections do not automatically zero out the candidate.
     """
@@ -93,19 +108,22 @@ def _normalize_weights_for_available_sections(weights: Dict[str, float], availab
 
 def _batch_embed_texts(texts: List[str]) -> np.ndarray:
     """
-    Aniya Stanford:
-    Speed fix: batch-encode texts once instead of calling encode() inside loops.
-    Requires embedding_model from matching/embeddings.py.
+    Batch-encode texts once instead of calling encode() inside loops.
+
+    Aniya Stanford PERFORMANCE UPDATE:
+    - Use lazy model loading through get_embedding_model() so startup cost
+      only happens when embeddings are actually needed.
     """
-    if embedding_model is None:
+    model = get_embedding_model()
+    if model is None:
         return np.zeros((len(texts), 0), dtype=float)
 
-    dim = embedding_model.get_sentence_embedding_dimension()
+    dim = model.get_sentence_embedding_dimension()
     if not texts:
         return np.zeros((0, dim), dtype=float)
 
     cleaned = [t if (t and str(t).strip()) else "" for t in texts]
-    vecs = embedding_model.encode(cleaned, convert_to_numpy=True, normalize_embeddings=True)
+    vecs = model.encode(cleaned, convert_to_numpy=True, normalize_embeddings=True)
 
     if isinstance(vecs, np.ndarray) and vecs.ndim == 1:
         vecs = vecs.reshape(1, -1)
@@ -118,26 +136,30 @@ def _batch_embed_texts(texts: List[str]) -> np.ndarray:
     return vecs.astype(float)
 
 
-def _prepare_inputs(parsed_resumes: List[Dict[str, Any]], sections: List[str]) -> Tuple[List[Tuple[int, str]], List[str]]:
+def _prepare_inputs(
+    parsed_resumes: List[Dict[str, Any]],
+    sections: List[str]
+) -> Tuple[List[Tuple[int, str]], List[str]]:
     """
-    Aniya Stanford:
-    Flattens resume section texts into a list for batch embedding.
+    Flatten resume section texts into a list for batch embedding.
+
     Returns:
       - index_map: (resume_index, section_key) for each text row
       - texts: section text for embedding
     """
     index_map: List[Tuple[int, str]] = []
     texts: List[str] = []
+
     for i, p in enumerate(parsed_resumes):
         for s in sections:
             index_map.append((i, s))
             texts.append(_safe_text(p.get(s, "")))
+
     return index_map, texts
 
 
 def _quality_text(parsed: Dict[str, Any]) -> str:
     """
-    Aniya Stanford:
     Quality check text source.
     Prefer raw_text if present; otherwise combine key sections.
     """
@@ -156,8 +178,7 @@ def _quality_text(parsed: Dict[str, Any]) -> str:
 
 def _basic_quality_flags(parsed: Dict[str, Any], min_chars: int = 80) -> Dict[str, Any]:
     """
-    Aniya Stanford:
-    Flags low-evidence extraction without hard-dropping the candidate.
+    Flag low-evidence extraction without hard-dropping the candidate.
     """
     text_for_quality = _quality_text(parsed)
     mode = (parsed.get("extraction_mode", "") or "").lower()
@@ -185,14 +206,13 @@ def rank_candidates(
     quality_penalty: float = 0.15,
 ) -> List[Dict[str, Any]]:
     """
-    Aniya Stanford:
     Main entry point for fairness-aware ranking.
 
     Inputs:
     - job_description: required
     - parsed_resumes: list of parsed resume dicts (preferred)
     - cell1_results: optional Cell 1-style summary list; converted if parsed_resumes is empty
-    - weights: optional override; defaults to Terrence’s criteria weights
+    - weights: optional override; defaults to criteria weights
     - sections: optional override; defaults to RANK_SECTIONS_DEFAULT
 
     Output:
@@ -205,22 +225,29 @@ def rank_candidates(
     if sections is None:
         sections = list(RANK_SECTIONS_DEFAULT)
 
-    # Terrence Wesh: weights source of truth
     if weights is None:
         weights = get_ranking_weights(CANDIDATE_RANKING_CRITERIA)
 
     if parsed_resumes is None:
         parsed_resumes = []
 
-    # Neal Valdez / Ada Guo: convert Cell 1 results if needed
     if not parsed_resumes and cell1_results is not None:
         parsed_resumes = convert_cell1_results_to_parsed(cell1_results)
 
     if not parsed_resumes:
         return []
 
-    # James Sharman: embeddings available check
-    model_ready = (embedding_model is not None)
+    # -----------------------------------------------------
+    # Aniya Stanford PERFORMANCE UPDATE:
+    # - Determine model readiness through lazy getter.
+    # -----------------------------------------------------
+    model = None
+    try:
+        model = get_embedding_model()
+    except Exception:
+        model = None
+
+    model_ready = (model is not None)
 
     # Precompute job description embedding once
     jd_vec = None
@@ -231,10 +258,12 @@ def rank_candidates(
     index_map, section_texts = _prepare_inputs(parsed_resumes, sections)
     section_vecs = _batch_embed_texts(section_texts) if model_ready else None
 
-    # Initialize scores for every resume and section
-    per_resume_section_scores: List[Dict[str, float]] = [{s: 0.0 for s in sections} for _ in parsed_resumes]
+    # Initialize per-resume section scores
+    per_resume_section_scores: List[Dict[str, float]] = [
+        {s: 0.0 for s in sections} for _ in parsed_resumes
+    ]
 
-    # Embedding-based scoring
+    # Embedding-based scoring if model is available
     if model_ready and jd_vec is not None and section_vecs is not None:
         for row_idx, (resume_idx, sec_key) in enumerate(index_map):
             sim = _cosine_sim_np(section_vecs[row_idx], jd_vec)
@@ -243,69 +272,89 @@ def rank_candidates(
     ranked: List[Dict[str, Any]] = []
 
     for i, p in enumerate(parsed_resumes):
-        sec_scores = per_resume_section_scores[i]
+        q = _basic_quality_flags(p, min_chars=min_chars_for_quality)
 
-        # Available vs missing sections for this candidate
         available = [s for s in sections if _safe_text(p.get(s, ""))]
         missing = [s for s in sections if s not in available]
-
-        # Fairness: renormalize weights over available sections only
         weight_used = _normalize_weights_for_available_sections(weights, available)
 
-        # Weighted overall score
-        overall = 0.0
-        for s, w in weight_used.items():
-            overall += float(sec_scores.get(s, 0.0)) * float(w)
-        overall = round(float(overall), 4)
+        sec_scores: Dict[str, float] = {}
 
-        # Quality penalty for low-evidence extraction (not a hard disqualifier)
-        q = _basic_quality_flags(p, min_chars=min_chars_for_quality)
-        penalty_applied = 0.0
-        if q["extraction_fail"]:
-            penalty_applied = quality_penalty
-            overall = round(max(0.0, overall - penalty_applied), 4)
+        if not model_ready:
+            # Integrated fallback scoring logic:
+            # weighted section similarity + coverage + extraction penalty
+            sec_scores = {
+                s: compute_similarity_score(_safe_text(p.get(s, "")), job_description)
+                for s in sections
+            }
 
-        # Hybrid scoring: embeddings + section-aware TF-IDF
-        used_fallback = not model_ready  # True if embeddings not available
-        fallback_note = "TF-IDF hybrid used for boost"
+            weighted_match = sum(
+                sec_scores[s] * weight_used.get(s, 0.0) for s in sections
+            )
 
-        try:
-            # Compute per-section TF-IDF
-            tfidf_section_scores = {}
-            job_text_preprocessed = preprocess_text(job_description)
-            for sec in sections:
-                candidate_text = preprocess_text(_safe_text(p.get(sec, "")))
-                if not candidate_text:
-                    tfidf_section_scores[sec] = 0.0
-                    continue
+            coverage_score = sum(weight_used.get(s, 0.0) for s in available)
+            overall = round(0.85 * weighted_match + 0.15 * coverage_score, 4)
 
-                vectorizer = TfidfVectorizer()
-                vectorizer.fit([job_text_preprocessed, candidate_text])
-                job_vec = vectorizer.transform([job_text_preprocessed])
-                cand_vec = vectorizer.transform([candidate_text])
-                tfidf_section_scores[sec] = float(cosine_similarity(cand_vec, job_vec)[0][0])
+            penalty_applied = 0.0
+            if q["extraction_fail"]:
+                penalty_applied = quality_penalty
+                overall = round(max(0.0, overall - quality_penalty), 4)
 
-            # Combine embedding score and TF-IDF per section
-            combined_section_scores = {}
-            for sec in sections:
-                emb_score = sec_scores.get(sec, 0.0)
-                tfidf_score = tfidf_section_scores.get(sec, 0.0)
-                combined_section_scores[sec] = round(0.85 * emb_score + 0.15 * tfidf_score, 4)
+            used_tfidf_fallback = True
+            fallback_note = "TF-IDF fallback scoring used"
 
-            # Weighted overall score using same weights
-            overall = sum(combined_section_scores.get(s, 0.0) * weight_used.get(s, 0.0) for s in sections)
-            overall = round(overall, 4)
+        else:
+            # Start from embedding-based section scores
+            sec_scores = per_resume_section_scores[i]
 
-            sec_scores = combined_section_scores  # update for reason_summary
-        except Exception:
-            # Fallback if TF-IDF fails
-            overall = round(overall, 4)
-        
-        # Explainability: top sections
+            # Hybrid scoring: embeddings + section-aware TF-IDF
+            penalty_applied = 0.0
+            used_tfidf_fallback = False
+            fallback_note = "Embedding + TF-IDF hybrid used"
+
+            try:
+                tfidf_section_scores: Dict[str, float] = {}
+                job_text_preprocessed = preprocess_text(job_description)
+
+                for sec in sections:
+                    candidate_text = preprocess_text(_safe_text(p.get(sec, "")))
+                    if not candidate_text:
+                        tfidf_section_scores[sec] = 0.0
+                        continue
+
+                    vectorizer = TfidfVectorizer()
+                    vectorizer.fit([job_text_preprocessed, candidate_text])
+                    job_vec = vectorizer.transform([job_text_preprocessed])
+                    cand_vec = vectorizer.transform([candidate_text])
+                    tfidf_section_scores[sec] = float(cosine_similarity(cand_vec, job_vec)[0][0])
+
+                combined_section_scores = {}
+                for sec in sections:
+                    emb_score = sec_scores.get(sec, 0.0)
+                    tfidf_score = tfidf_section_scores.get(sec, 0.0)
+                    combined_section_scores[sec] = round(0.85 * emb_score + 0.15 * tfidf_score, 4)
+
+                sec_scores = combined_section_scores
+                overall = sum(sec_scores.get(s, 0.0) * weight_used.get(s, 0.0) for s in sections)
+                overall = round(overall, 4)
+
+            except Exception:
+                # If hybrid TF-IDF fails, stay with embedding-only weighted score
+                overall = sum(sec_scores.get(s, 0.0) * weight_used.get(s, 0.0) for s in sections)
+                overall = round(overall, 4)
+
+            if q["extraction_fail"]:
+                penalty_applied = quality_penalty
+                overall = round(max(0.0, overall - penalty_applied), 4)
+
+        # Explainability
         top_sections = sorted(sec_scores.items(), key=lambda kv: kv[1], reverse=True)[:3]
-        top_sections_str = fallback_note or (
-            ", ".join([f"{k}={v}" for k, v in top_sections if v > 0.0]) or "No strong section matches"
-        )
+        if top_sections:
+            top_sections_str = ", ".join(
+                [f"{k}={v}" for k, v in top_sections if v > 0.0]
+            ) or fallback_note
+        else:
+            top_sections_str = fallback_note
 
         ranked.append({
             "rank": None,
@@ -320,7 +369,7 @@ def rank_candidates(
             "phone_number": p.get("phone_number", ""),
             "extraction_mode": q["extraction_mode"],
             "char_count": q["char_count"],
-            "used_tfidf_fallback": used_fallback,
+            "used_tfidf_fallback": used_tfidf_fallback,
             "quality_penalty_applied": penalty_applied,
         })
 
@@ -334,24 +383,28 @@ def rank_candidates(
         reverse=True
     )
 
+    # Integrated top_n filtering
+    if isinstance(top_n, int) and top_n > 0:
+        ranked = ranked[:top_n]
+
     for idx, r in enumerate(ranked, start=1):
         r["rank"] = idx
 
-    # Console output summary (debug-friendly)
+    # Console output summary
     print("\n" + "=" * 90)
     print("Candidate Ranking Results")
     print("=" * 90)
     print(f"Candidates ranked: {len(ranked)}")
-    print(f"Top shown: {min(top_n, len(ranked))}")
+    print(f"Top shown: {len(ranked)}")
     print(f"Model: {'embeddings' if model_ready else 'TF-IDF fallback'}")
     print("-" * 90)
 
-    for r in ranked[:top_n]:
+    for r in ranked:
         print(f"[{r['rank']}] Overall: {r['overall_score']} | Mode: {r['extraction_mode']} | Chars: {r['char_count']}")
-        print(f"Name:  {r.get('full_name','')}")
-        print(f"Email: {r.get('email','')}")
-        print(f"Phone: {r.get('phone_number','')}")
-        print(f"Why:   {r.get('reason_summary','')}")
+        print(f"Name:  {r.get('full_name', '')}")
+        print(f"Email: {r.get('email', '')}")
+        print(f"Phone: {r.get('phone_number', '')}")
+        print(f"Why:   {r.get('reason_summary', '')}")
         if r.get("missing_sections"):
             print(f"Missing: {', '.join(r['missing_sections'])}")
         if r.get("quality_penalty_applied", 0.0) > 0.0:
@@ -361,9 +414,16 @@ def rank_candidates(
     return ranked
 
 
-def rank_from_cell1_results(job_description: str, results: List[Dict[str, Any]], top_n: int = 10) -> List[Dict[str, Any]]:
+def rank_from_cell1_results(
+    job_description: str,
+    results: List[Dict[str, Any]],
+    top_n: int = 10
+) -> List[Dict[str, Any]]:
     """
-    Aniya Stanford:
-    Convenience wrapper for ranking using Cell 1-style `results`.
+    Convenience wrapper for ranking using Cell 1-style results.
     """
-    return rank_candidates(job_description=job_description, cell1_results=results, top_n=top_n)
+    return rank_candidates(
+        job_description=job_description,
+        cell1_results=results,
+        top_n=top_n
+    )
