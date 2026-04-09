@@ -4,28 +4,39 @@
 # -----------------------------------------------------
 # Aniya Stanford:
 # - OCR cleanup helper for better readability and parsing reliability
+# - Safe list normalization helper for string/list/None values
 # -----------------------------------------------------
 
 import re
+from typing import Any, List
 
-#bullets like o, 0, repeated spaces, too many blank lines are now cleaned up - James (4/8/2026)
+
 def clean_ocr_artifacts(text: str) -> str:
     """
-    OCR often turns bullets into short stray characters at the start of lines.
-    Normalize a few common cases so the output is easier to read and parse.
-    
-    Args:
-        text: Raw OCR or extracted text to clean
-        
-    Returns:
-        Cleaned text string
+    OCR often turns bullets into 'e ' at the start of lines.
+    Convert those to '- ' so the output is easier to read and parse.
     """
-    # Handle None or empty input
-    if not text or not isinstance(text, str):
-        return ""
-    
-    text = re.sub(r"(?m)^\s*e\s+", "- ", text)
-    text = re.sub(r"(?m)^\s*[oO0]\s+", "- ", text)
-    text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip()
+    return re.sub(r"(?m)^\s*e\s+", "- ", text)
+
+
+def _as_list(value: Any) -> List[str]:
+    """
+    Normalize a field into a clean list of strings.
+
+    Handles:
+    - None -> []
+    - list -> cleaned list of non-empty strings
+    - string -> [string] if non-empty
+    - other values -> [stringified value] if non-empty
+
+    This helps when parsed resume fields may come in as
+    a list, a single string, or None.
+    """
+    if value is None:
+        return []
+
+    if isinstance(value, list):
+        return [str(x).strip() for x in value if str(x).strip()]
+
+    text = str(value).strip()
+    return [text] if text else []
