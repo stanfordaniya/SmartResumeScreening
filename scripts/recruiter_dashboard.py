@@ -563,6 +563,24 @@ def _apply_wireframe_style() -> None:
             border: 1px solid #c2c2c2 !important;
         }
 
+        /* FIX: only restore uploader arrows */
+        [data-testid="stFileUploader"] button svg {
+         fill: black !important;
+        }
+
+        /* Fix uploaded file names / page count / helper text showing white */
+        [data-testid="stFileUploader"] small,
+        [data-testid="stFileUploader"] span,
+        [data-testid="stFileUploader"] p,
+        [data-testid="stFileUploader"] label,
+        [data-testid="stFileUploaderFile"] *,
+        [data-testid="stFileUploaderDropzone"] span,
+        [data-testid="stFileUploaderDropzone"] small,
+        [data-testid="stFileUploader"] button span,
+        [data-testid="stFileUploader"] div[role="button"] span {
+            color: black !important;
+        }
+
         /* Hide Streamlit header (black bar fix) */
         [data-testid="stHeader"] {
             display: none !important;
@@ -621,7 +639,6 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
             "Drag and drop PDFs or DOCX files or Browse",
             type=["pdf", "docx"],
             accept_multiple_files=True,
-            help="PDF and DOCX only. These files are parsed locally and temp files are deleted after parsing.",
         )
         st.markdown("</div>", unsafe_allow_html=True)
 
