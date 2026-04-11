@@ -220,21 +220,99 @@ def extract_phone_number(text: str) -> str:
 def extract_full_name(text: str) -> str:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
 
-    for ln in lines[:8]:
+    extra_non_name_phrases = {
+        "dear job seeker",
+        "resume builder",
+        "cover letter builder",
+        "how to write a resume",
+        "how to write a cover letter",
+        "resume samples by industry",
+        "cover letter examples by industry",
+        "curriculum vitae",
+        "contact information",
+    }
+
+    obvious_non_name_words = {
+        "resume", "summary", "profile", "objective", "education",
+        "experience", "skills", "projects", "certifications",
+        "qualifications", "employment", "history", "references",
+        "technical", "additional", "professional", "relevant",
+        "community", "involvement", "systems", "keywords",
+        "coursework", "leadership", "activities", "awards", "honors"
+    }
+
+    best_name = ""
+    best_score = float("-inf")
+
+    for i, ln in enumerate(lines[:20]):
+        lower_ln = ln.lower()
+
         if "@" in ln:
             continue
-        if re.search(r"(\+?1[\s\-\.]?)?\(?\d{3}\)?[\s\-\.]?\d{3}[\s\-\.]?\d{4}", ln):
+        if "||" in ln or "[TABLE]" in ln:
             continue
-        if any(_is_header(ln, patterns) for patterns in SECTION_HEADERS.values()):
+        if any(phrase in lower_ln for phrase in extra_non_name_phrases):
             continue
 
-        cleaned = re.sub(r"\b(MBA|CPA|PMP|PHD|M\.S\.|B\.S\.)\b\.?", "", ln, flags=re.IGNORECASE).strip(" ,|-")
+        cleaned = re.sub(
+            r"\b(MBA|CPA|PMP|PHD|PH\.D\.|M\.S\.|B\.S\.|BBA|B\.B\.A\.|BA|B\.A\.|BS|B\.S\.|MSC|BSC)\b\.?",
+            "",
+            ln,
+            flags=re.IGNORECASE
+        ).strip(" ,|-")
+
+        cleaned = re.sub(r"\s{2,}", " ", cleaned)
+
+        if not cleaned:
+            continue
+
         words = re.findall(r"[A-Za-z][A-Za-z'.-]*", cleaned)
 
-        if 2 <= len(words) <= 5:
-            return cleaned[:80]
+        if not (1 <= len(words) <= 5):
+            continue
 
-    return lines[0][:80] if lines else ""
+        score = 0
+
+        # Earlier lines more likely to be name
+        score += max(0, 30 - i * 2)
+
+        # Good signals
+        if all(word[0].isupper() for word in words):
+            score += 20
+
+        if cleaned.isupper():
+            score += 8
+
+        if any("-" in word or "'" in word for word in words):
+            score += 2
+
+        # Bad signals
+        if ":" in cleaned:
+            score -= 20
+
+        if re.search(r"\d", cleaned):
+            score -= 25
+
+        if re.search(r"(\+?1[\s\-\.]?)?\(?\d{3}\)?[\s\-\.]?\d{3}[\s\-\.]?\d{4}", cleaned):
+            score -= 25
+
+        if re.fullmatch(r"[A-Za-z .'-]+,\s*[A-Z]{2}", cleaned):
+            score -= 20
+
+        if any(_is_header(cleaned, patterns) for patterns in SECTION_HEADERS.values()):
+            score -= 40
+
+        if any(word.lower() in obvious_non_name_words for word in words):
+            score -= 25
+
+        if len(cleaned) > 40:
+            score -= 10
+
+        if score > best_score:
+            best_score = score
+            best_name = cleaned[:80]
+
+    return best_name if best_score >= 15 else ""
 
 #Update to the following sections to increase lines of returned content
 def extract_education(text: str) -> List[str]:
