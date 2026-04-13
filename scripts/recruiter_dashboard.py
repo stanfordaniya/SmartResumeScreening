@@ -1154,14 +1154,3 @@ def render_recruiter_dashboard_page(state: Dict[str, Any]) -> Dict[str, Any]:
 
     return state
 
-
-# -----------------------------------------------------
-# Streamlit app entry point
-# Aniya Stanford:
-# - Initialize persistent dashboard state
-# - Render the recruiter dashboard page
-# -----------------------------------------------------
-if "dashboard_state" not in st.session_state:
-    st.session_state["dashboard_state"] = init_recruiter_dashboard()
-
-render_recruiter_dashboard_page(st.session_state["dashboard_state"])
