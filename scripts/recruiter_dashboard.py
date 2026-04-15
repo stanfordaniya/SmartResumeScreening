@@ -634,13 +634,13 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
     with center:
         st.markdown("<h3>Upload Resume Files</h3>", unsafe_allow_html=True)
 
-        st.markdown('<div class="wireframe-upload-box">', unsafe_allow_html=True)
+        
         uploaded_files = st.file_uploader(
             "Drag and drop PDFs or DOCX files or Browse",
             type=["pdf", "docx"],
             accept_multiple_files=True,
         )
-        st.markdown("</div>", unsafe_allow_html=True)
+        
 
         st.markdown("<h3>Job Description</h3>", unsafe_allow_html=True)
         state["job_description"] = st.text_area(
