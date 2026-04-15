@@ -258,6 +258,38 @@ def rank_candidates(
     index_map, section_texts = _prepare_inputs(parsed_resumes, sections)
     section_vecs = _batch_embed_texts(section_texts) if model_ready else None
 
+    processed_resumes = [
+    {sec: preprocess_text(_safe_text(p.get(sec, ""))) for sec in sections}
+    for p in parsed_resumes
+]
+
+    # -------------------------------
+    # NEW: Batch TF-IDF computation
+    # -------------------------------
+    job_text_preprocessed = preprocess_text(job_description)
+
+    all_texts = [job_text_preprocessed]
+    section_pairs = []
+
+    for i in range(len(parsed_resumes)):
+        for sec in sections:
+            all_texts.append(processed_resumes[i][sec])
+            section_pairs.append((i, sec))
+
+    vectorizer = TfidfVectorizer()
+    tfidf_matrix = vectorizer.fit_transform(all_texts)
+
+    job_vec_tfidf = tfidf_matrix[0]
+    section_vecs_tfidf = tfidf_matrix[1:]
+
+    tfidf_section_scores = [
+        {s: 0.0 for s in sections} for _ in parsed_resumes
+    ]
+
+    for idx, (resume_idx, sec) in enumerate(section_pairs):
+        sim = cosine_similarity(section_vecs_tfidf[idx], job_vec_tfidf)[0][0]
+        tfidf_section_scores[resume_idx][sec] = float(sim)
+
     # Initialize per-resume section scores
     per_resume_section_scores: List[Dict[str, float]] = [
         {s: 0.0 for s in sections} for _ in parsed_resumes
@@ -283,11 +315,10 @@ def rank_candidates(
         if not model_ready:
             # Integrated fallback scoring logic:
             # weighted section similarity + coverage + extraction penalty
-            sec_scores = {
-                s: compute_similarity_score(_safe_text(p.get(s, "")), job_description)
-                for s in sections
-            }
 
+            # NEW: use precomputed batch TF-IDF scores
+            sec_scores = tfidf_section_scores[i]
+            
             weighted_match = sum(
                 sec_scores[s] * weight_used.get(s, 0.0) for s in sections
             )
@@ -313,26 +344,26 @@ def rank_candidates(
             fallback_note = "Embedding + TF-IDF hybrid used"
 
             try:
-                tfidf_section_scores: Dict[str, float] = {}
-                job_text_preprocessed = preprocess_text(job_description)
+                combined_section_scores = {
+                    sec: round(
+                        0.85 * sec_scores.get(sec, 0.0) +
+                        0.15 * tfidf_section_scores[i].get(sec, 0.0),
+                        4
+                    )
+                    for sec in sections
+}
 
-                for sec in sections:
-                    candidate_text = preprocess_text(_safe_text(p.get(sec, "")))
-                    if not candidate_text:
-                        tfidf_section_scores[sec] = 0.0
-                        continue
+                sec_scores = combined_section_scores
 
-                    vectorizer = TfidfVectorizer()
-                    vectorizer.fit([job_text_preprocessed, candidate_text])
-                    job_vec = vectorizer.transform([job_text_preprocessed])
-                    cand_vec = vectorizer.transform([candidate_text])
-                    tfidf_section_scores[sec] = float(cosine_similarity(cand_vec, job_vec)[0][0])
+                overall = sum(
+                    sec_scores.get(s, 0.0) * weight_used.get(s, 0.0)
+                    for s in sections
+                )
 
-                combined_section_scores = {}
-                for sec in sections:
-                    emb_score = sec_scores.get(sec, 0.0)
-                    tfidf_score = tfidf_section_scores.get(sec, 0.0)
-                    combined_section_scores[sec] = round(0.85 * emb_score + 0.15 * tfidf_score, 4)
+                overall = round(overall, 4)
+                
+
+                combined_section_scores[sec] = round(0.85 * emb_score + 0.15 * tfidf_score, 4)
 
                 sec_scores = combined_section_scores
                 overall = sum(sec_scores.get(s, 0.0) * weight_used.get(s, 0.0) for s in sections)
