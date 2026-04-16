@@ -10,6 +10,11 @@ from pathlib import Path
 
 import streamlit as st
 
+import warnings
+warnings.filterwarnings("ignore", category=FutureWarning)
+
+import streamlit as st
+
 # Ensure project root is available for imports
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
