@@ -28,6 +28,8 @@
 #     - Hid Streamlit top chrome/header to remove the black bar
 #     - Removed review notes and validation summary from candidate detail view
 # -----------------------------------------------------
+# This file contains dashboard logic and rendering helpers.
+# Launch the app with: streamlit run scripts/run_dashboard.py
 
 from typing import Dict, List, Any, Optional
 import json
@@ -93,7 +95,13 @@ def _candidate_key(candidate: Dict[str, Any]) -> str:
     # - Helps avoid wrong selection when duplicate names exist.
     email = _safe_str(candidate.get("email", "")).lower()
     name = _safe_str(candidate.get("full_name", "")).lower()
-    return email if email else name
+    source_file = _safe_str(candidate.get("_source_file", "")).lower()
+
+    if email:
+        return email
+    if name and source_file:
+        return f"{name}::{source_file}"
+    return name if name else source_file
 
 
 def _question_cache_key(candidate: Dict[str, Any], job_description: str) -> str:
@@ -639,22 +647,25 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
             "Drag and drop PDFs or DOCX files or Browse",
             type=["pdf", "docx"],
             accept_multiple_files=True,
+            key="resume_uploader",
         )
         
 
         st.markdown("<h3>Job Description</h3>", unsafe_allow_html=True)
         state["job_description"] = st.text_area(
-            "",
+            "Job Description",
             value=state.get("job_description", ""),
             height=180,
             help="Paste the target job description here before ranking.",
+            label_visibility="collapsed",
+            key="job_description_input",
         )
 
         st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
 
         run_col1, run_col2, run_col3 = st.columns([1.2, 1.1, 1.2])
         with run_col2:
-            run_clicked = st.button("Run Screening", use_container_width=True)
+            run_clicked = st.button("Run Screening", width="stretch")
 
         if run_clicked:
             if not uploaded_files:
@@ -795,7 +806,7 @@ def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
 
     visible = sorted(visible, key=_sort_val, reverse=bool(state["sort"]["descending"]))
 
-    q = st.text_input("Search candidates...", value="").strip().lower()
+    q = st.text_input("Search candidates...", value="", key="candidate_search").strip().lower()
     if q:
         visible = [
             c for c in visible
@@ -842,9 +853,10 @@ def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
 
         with row_cols[3]:
             detail_key = f"detail_{_candidate_key(c)}_{c.get('rank', '')}"
-            if st.button("View Detail", key=detail_key, use_container_width=True):
+            if st.button("View Detail", key=detail_key, width="stretch"):
                 selector = c.get("email") or c.get("full_name") or ""
                 select_candidate(state, selector)
+                state["_selected_parsed_resume"] = state.get("_parsed_lookup", {}).get(_candidate_key(c))
                 state["_current_screen"] = "detail"
                 st.rerun()
 
@@ -876,7 +888,9 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
         return
 
     profile = candidate_profile(candidate)
-    parsed_resume = get_selected_candidate_parsed_resume(state)
+    parsed_resume = state.get("_selected_parsed_resume")
+    if parsed_resume is None:
+        parsed_resume = get_selected_candidate_parsed_resume(state)
 
     top_left, top_right = st.columns([1, 8], vertical_alignment="center")
     with top_left:
@@ -918,7 +932,7 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
         for k, v in (profile["section_scores"] or {}).items()
     ]
     if section_rows:
-        st.dataframe(pd.DataFrame(section_rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(section_rows), width="stretch", hide_index=True)
     else:
         st.write("No section score breakdown available.")
 
@@ -979,7 +993,7 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
     # Aniya Stanford PERFORMANCE UPDATE
     # - Generate only when the recruiter clicks the button.
     # -----------------------------------------------------
-    if st.button("Generate Interview Questions", key=f"gen_q_{_candidate_key(candidate)}", use_container_width=True):
+    if st.button("Generate Interview Questions", key=f"gen_q_{_candidate_key(candidate)}", width="stretch"):
         start_questions = time.time()
         with st.spinner("Preparing interview questions..."):
             questions_out = generate_recruiter_ready_questions(

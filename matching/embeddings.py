@@ -20,6 +20,7 @@ from sentence_transformers import SentenceTransformer
 # Aniya Stanford PERFORMANCE UPDATE:
 # - Do not load the embedding model immediately at import time.
 # - Load it only when embeddings are actually needed.
+MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 embedding_model = None
 
 
@@ -30,7 +31,10 @@ def get_embedding_model() -> SentenceTransformer:
     """
     global embedding_model
     if embedding_model is None:
-        embedding_model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+        try:
+            embedding_model = SentenceTransformer(MODEL_NAME)
+        except Exception:
+            embedding_model = None
     return embedding_model
 
 
@@ -44,6 +48,9 @@ def generate_embedding(text: str) -> np.ndarray:
     - Uses lazy model loading so startup stays lighter until embeddings are needed.
     """
     model = get_embedding_model()
+    if model is None:
+        return np.array([], dtype=float)
+
     dim = model.get_sentence_embedding_dimension()
 
     if not text or not str(text).strip():
@@ -74,8 +81,11 @@ def _embed_text(text: str, model: Optional[SentenceTransformer] = None) -> np.nd
     - If no model is passed, load the shared model lazily.
     """
     if model is None:
-        model = get_embedding_model()
-
+        try:
+            model = get_embedding_model()
+        except Exception:
+            model = None
+        
     if model is None:
         return np.array([], dtype=float)
 
