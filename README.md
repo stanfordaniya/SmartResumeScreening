@@ -1,152 +1,278 @@
 # Smart Resume Screening - Team 01
 
-This project implements a resume screening pipeline that parses candidate resumes, compares them against a job description, and ranks candidates based on their relevance to the position.
+Smart Resume Screening is a recruiter support prototype that compares resumes against a job description, ranks candidates by relevance, and provides explanation details and interview questions to support recruiter review.
 
-The system processes resumes in PDF format, extracts structured information, computes similarity between candidate qualifications and the job description, and produces a ranked list of candidates.
+The system supports both `.pdf` and `.docx` resumes and includes:
 
-In addition to the core pipeline, the system now also includes a recruiter-facing dashboard interface and recruiter-ready interview question generation.
+- resume parsing with structured field extraction
+- text-first PDF extraction with OCR fallback
+- semantic matching against a job description
+- candidate ranking with section-based scoring
+- fairness-aware ranking logic
+- a Streamlit recruiter dashboard
+- local SQLite storage for parsed resumes and ranking results
 
----
-
-# Project Components
-
-## parsing/
-Handles resume processing and information extraction.  
-Includes PDF text extraction, OCR fallback, section detection, text cleaning, and validation.
-
-This component is responsible for:
-- reading PDF resumes
-- extracting text using PDF parsing tools
-- using OCR when text cannot be extracted directly
-- identifying sections such as education, work experience, skills, and projects
-- cleaning extracted text for downstream processing
+This project is designed as a decision-support tool. It does **not** make final hiring decisions and does **not** automatically reject candidates.
 
 ---
 
-## matching/
-Generates semantic representations of resumes and job descriptions and calculates similarity scores.
+## Project Features
 
-This component:
-- converts resume content and job descriptions into embeddings
-- performs similarity comparisons
-- supports TF-IDF fallback if embedding models are unavailable
-- supports generation of recruiter-ready interview questions based on candidate data
+### Resume Parsing
+The parsing pipeline extracts and organizes resume content into structured fields such as:
 
----
+- full name
+- email
+- phone number
+- education
+- work experience
+- skills
+- projects
+- relevant coursework
 
-## ranking/
-Applies scoring criteria to evaluate candidate fit and produce a ranked candidate list.
+The parser supports both PDF and DOCX resume files.
 
-This component:
-- scores resumes based on extracted sections
-- produces explainable ranking output
-- supports fairness-aware ranking logic that avoids over-penalizing candidates for missing resume sections
-- outputs ranking explanations and section-level scores
+### Text Extraction
+For PDF resumes, the system uses a text-first approach and falls back to OCR when direct text extraction is not sufficient. OCR requires a local Tesseract installation.
 
----
+### Semantic Matching
+The matching layer compares resume content to the job description using semantic similarity. The project also includes a TF-IDF fallback path if embedding-based matching is unavailable.
 
-## data/
-Contains input data used by the system.
+### Candidate Ranking
+Candidates are ranked using section-based scoring across resume content such as work experience, skills, projects, education, and relevant coursework. The ranking logic includes fairness-aware handling for missing sections so candidates are not overly penalized when a section is absent.
 
-- `job_descriptions/` contains job description text files  
-- `resumes/` contains candidate resumes in PDF format
+### Recruiter Dashboard
+The Streamlit dashboard allows a recruiter to:
 
-These files are used when running the console demo pipeline.
-
----
-
-## scripts/
-Contains executable scripts used to run demonstrations of the system pipeline and recruiter interface.
-
-Scripts include:
-
-- `run_demo.py`  
-  Runs the full resume screening pipeline from the command line.
-
-- `run_dashboard.py`  
-  Launches the recruiter dashboard using Streamlit.
-
-- `recruiter_dashboard.py`  
-  Contains the recruiter dashboard workflow and UI implementation.
-
----
-
-# Running the Demo
-
-Install required dependencies:
-
-pip install -r requirements.txt
-
-Installation of Tesseract (local system dependency for OCR):
-
-Windows: winget install -e --id UB-Mannheim.TesseractOCR (native binary, not sure how to get this on Colab other than using packages.txt. it's the only way I can find to do OCR, which is needed for some resumes.)
-
-MAC using Homebrew: brew install tesseract  
-(If homebrew is not installed, run: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-
-Linux (Ubuntu) install TesseractOCR:
-sudo apt update && sudo apt install -y tesseract-ocr
-
-Run the demo script:
-
-python -m scripts.run_demo
-
-The script will:
-
-1. Load the job description  
-2. Parse candidate resumes  
-3. Generate embeddings  
-4. Compute similarity scores  
-5. Rank candidates based on job fit  
-
----
-
-# Running the Recruiter Dashboard
-
-The project also includes a recruiter dashboard that allows recruiters to review candidates visually.
-
-Run the dashboard with:
-
-streamlit run scripts/run_dashboard.py
-
-The dashboard allows recruiters to:
-
-- upload resume PDFs
-- paste or edit the job description
-- run resume screening directly from the interface
+- upload multiple PDF or DOCX resumes
+- paste or edit a job description
+- run screening from the interface
 - view ranked candidates
+- search candidates by name, email, or resume file
+- open a candidate detail view
+- review overall scores and section-level details
+- generate interview questions on demand for an individual candidate
+
+### Local Storage
+The project stores parsed resume data and ranking results in a local SQLite database:
+
+- `data/recruiter_dashboard.db`
+
+The console demo also stores generated interview questions in SQLite.
+
+---
+
+## Project Structure
+
+```text
+SmartResumeScreening/
+├── data/
+│   ├── job_descriptions/
+│   │   └── jd.txt
+│   ├── resumes/
+│   └── recruiter_dashboard.db
+├── matching/
+│   ├── embeddings.py
+│   ├── interview_questions.py
+│   ├── scoring.py
+│   └── tfidf.py
+├── parsing/
+│   ├── cleaning.py
+│   ├── exceptions.py
+│   ├── extractor.py
+│   ├── ocr.py
+│   ├── pipeline.py
+│   ├── sections.py
+│   └── validators.py
+├── ranking/
+│   ├── criteria.py
+│   ├── ranker_baseline.py
+│   ├── ranker_fair.py
+│   ├── validator_job_fit.py
+│   └── verification_suite.py
+├── scripts/
+│   ├── recruiter_dashboard.py
+│   ├── run_dashboard.py
+│   └── run_demo.py
+├── storage/
+│   └── persistence.py
+├── requirements.txt
+└── README.md
+```
+
+### Folder Overview
+
+- `parsing/`  
+  Resume extraction, OCR fallback, cleaning, section parsing, validation, and parsing-related exceptions.
+
+- `matching/`  
+  Embedding-based matching, TF-IDF fallback, similarity scoring, and interview question generation.
+
+- `ranking/`  
+  Candidate scoring criteria, baseline ranking, fairness-aware ranking, and ranking validation helpers.
+
+- `storage/`  
+  SQLite connection, schema, and persistence logic for parsed resumes, rankings, and interview questions.
+
+- `scripts/`  
+  Runnable entry points for the console demo and the Streamlit dashboard.
+
+- `data/`  
+  Sample job descriptions, resumes, and the local SQLite database.
+
+---
+
+## Requirements
+
+Install Python dependencies with:
+
+```bash
+pip install -r requirements.txt
+```
+
+The project dependencies include:
+
+- PyMuPDF
+- pdfplumber
+- pytesseract
+- Pillow
+- sentence-transformers
+- scikit-learn
+- numpy
+- torch
+- pandas
+- streamlit
+- python-docx
+
+---
+
+## Tesseract OCR Installation
+
+Tesseract is required for OCR fallback on scanned or image-based PDF resumes.
+
+### Windows
+```bash
+winget install -e --id UB-Mannheim.TesseractOCR
+```
+
+### macOS
+```bash
+brew install tesseract
+```
+
+If Homebrew is not installed:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+### Ubuntu / Linux
+```bash
+sudo apt update
+sudo apt install -y tesseract-ocr
+```
+
+---
+
+## Running the Console Demo
+
+The console demo reads resumes from `data/resumes/` and the job description from `data/job_descriptions/jd.txt`.
+
+Run:
+
+```bash
+python -m scripts.run_demo
+```
+
+The demo workflow:
+
+1. Loads the job description
+2. Parses supported resume files from `data/resumes/`
+3. Extracts structured resume content
+4. Computes matching and ranking results
+5. Generates interview questions for top candidates
+6. Stores results in the local SQLite database
+
+Supported resume file types in the demo:
+
+- `.pdf`
+- `.docx`
+
+---
+
+## Running the Recruiter Dashboard
+
+Launch the Streamlit dashboard with:
+
+```bash
+streamlit run scripts/run_dashboard.py
+```
+
+In the dashboard, a recruiter can:
+
+- upload multiple PDF or DOCX resumes
+- paste the target job description
+- run screening
+- review ranked candidates
 - search candidates
 - open candidate detail pages
-- review score breakdowns
-- generate recruiter-ready interview questions
+- review score details and ranking explanations
+- generate interview questions on demand for a selected candidate
 
 ---
 
-# Additional Features
+## Data Storage
 
-## Interview Question Generation
-The system can generate recruiter-ready interview questions using:
+The project uses SQLite for local persistence.
 
-- parsed resume content
-- job description keywords
-- candidate strengths identified during ranking
+Default database path:
 
-Question categories may include:
+```text
+data/recruiter_dashboard.db
+```
 
-- technical questions
-- skill questions
-- general questions
-- non-technical questions
-- other questions
+Stored data includes:
 
-## Fair Ranking Logic
-The ranking system includes fairness-aware scoring logic.
+- parsed resume text and structured resume fields
+- ranked candidate results
+- generated interview questions when using the console demo workflow
 
-This approach evaluates candidates by available resume sections and avoids heavily penalizing candidates if a section is missing.
+---
 
-Ranking explanations may include:
+## Design Notes
 
-- overall match score
-- section-level scores
-- missing resume sections
-- ranking explanation summaries
+This project is intended to support early-stage recruiter review.
+
+Key design choices include:
+
+- no automatic candidate rejection
+- transparency through score details and explanations
+- local processing and local storage
+- support for multiple resume formats
+- OCR fallback for scanned PDFs
+- fairness-aware handling of missing resume sections
+
+---
+
+## Limitations
+
+This is a prototype and has some practical limitations:
+
+- OCR quality depends on the quality of the source document
+- resume formatting can affect extraction accuracy
+- generated interview questions should be reviewed by a human recruiter
+- results are intended to support recruiter judgment, not replace it
+
+---
+
+## Sample Input Locations
+
+- Job description: `data/job_descriptions/jd.txt`
+- Sample resumes: `data/resumes/`
+
+---
+
+## Team
+
+Team 01  
+Smart Resume Screening Capstone Project
