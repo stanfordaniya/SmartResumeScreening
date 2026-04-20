@@ -431,182 +431,572 @@ def _apply_wireframe_style() -> None:
         """
         <style>
         .stApp {
-            background-color: white;
-            color: black;
+            background-color: #f5f7fb;
+            color: #0f172a;
         }
 
         .block-container {
-            padding-top: 1.0rem;
+            padding-top: 1.75rem;
             padding-bottom: 2rem;
-            max-width: 1050px;
+            max-width: 1150px;
         }
 
-        /* FIX: removed div, span (was overriding Streamlit internals) */
         h1, h2, h3, h4, h5, h6, p, label {
-            color: black !important;
+            color: #0f172a !important;
         }
 
-        .wireframe-card {
-            background: #f1f1f1;
-            border-radius: 14px;
-            padding: 20px;
-            border: 1px solid #e3e3e3;
+        [data-testid="stHeader"],
+        [data-testid="stToolbar"],
+        #MainMenu,
+        header {
+            display: none !important;
+            visibility: hidden !important;
+            height: 0 !important;
         }
 
-        .wireframe-upload-box {
-            background: #e9e9e9;
-            border-radius: 14px;
-            padding: 24px;
-            border: 1px solid #d8d8d8;
-            text-align: center;
-            margin-bottom: 18px;
+        .page-title {
+            font-size: 3.4rem;
+            font-weight: 800;
+            color: #112a63 !important;
+            line-height: 1.05;
+            margin-bottom: 0.2rem;
         }
 
-        .wireframe-rank-circle {
-            width: 42px;
-            height: 42px;
+        .page-subtitle {
+            font-size: 1.15rem;
+            color: #64748b !important;
+            margin-bottom: 2rem;
+        }
+
+        .step-circle {
+            width: 46px;
+            height: 46px;
             border-radius: 50%;
-            background: #dddddd;
+            background: #e8eefc;
+            color: #2563eb !important;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-weight: 700;
-            margin-top: 4px;
+            font-weight: 800;
+            font-size: 1.5rem;
+            margin-top: 0.15rem;
         }
 
-        .wireframe-score-circle {
-            width: 52px;
-            height: 52px;
-            border-radius: 50%;
-            background: #dddddd;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            margin-top: 2px;
+        .step-title {
+            font-size: 1rem;
+            font-weight: 800;
+            color: #0f172a !important;
+            margin-bottom: 0.15rem;
         }
 
-        .wireframe-header-row {
-            background: #e5e5e5;
-            padding: 10px 12px;
-            border-radius: 6px;
-            font-weight: 700;
-            margin-top: 12px;
-            margin-bottom: 8px;
-        }
-
-        .wireframe-divider {
-            border-bottom: 1px solid #d9d9d9;
-            margin-top: 8px;
-            margin-bottom: 8px;
-        }
-
-        .wireframe-detail-score-title {
-            font-size: 1.75rem;
-            font-weight: 700;
-            margin-top: 6px;
-        }
-
-        .wireframe-small-muted {
-            color: #444444 !important;
+        .step-subtitle {
             font-size: 0.95rem;
+            color: #64748b !important;
+            line-height: 1.25;
         }
 
-        .stTextInput > div > div > input,
-        .stTextArea textarea {
-            background-color: #f5f5f5 !important;
-            color: black !important;
-            border: 1px solid #d8d8d8 !important;
+        .step-divider {
+            width: 1px;
+            height: 36px;
+            background: #dbe4f2;
+            margin: 0 auto;
+            margin-top: 0.4rem;
         }
 
-        .stButton button {
-            background-color: #dddddd !important;
-            color: black !important;
-            border: 1px solid #cfcfcf !important;
-            border-radius: 8px !important;
-            font-weight: 600 !important;
+        .section-title {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: #112a63 !important;
+            margin-bottom: 0.9rem;
         }
 
-        .stDownloadButton button {
-            background-color: #dddddd !important;
-            color: black !important;
-            border: 1px solid #cfcfcf !important;
-            border-radius: 8px !important;
-            font-weight: 600 !important;
+        .upload-dropzone {
+            border: 1.8px dashed #cdd9ee;
+            background: #f8fbff;
+            border-radius: 18px;
+            min-height: 205px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 1.5rem 1rem;
+            margin-bottom: 1rem;
         }
 
-        /* File uploader styling */
+        .upload-cloud {
+            font-size: 2.1rem;
+            color: #b9c6dd !important;
+            margin-bottom: 0.75rem;
+        }
+
+        .upload-main {
+            font-size: 1.08rem;
+            font-weight: 700;
+            color: #0f172a !important;
+            margin-bottom: 0.25rem;
+        }
+
+        .upload-sub {
+            font-size: 0.92rem;
+            color: #64748b !important;
+        }
+
         [data-testid="stFileUploader"] {
-            background: transparent !important;
+            width: 100%;
+        }
+
+        [data-testid="stFileUploader"] {
+            width: 100%;
         }
 
         [data-testid="stFileUploader"] section {
-            background: #e9e9e9 !important;
-            border: 1px dashed #cfcfcf !important;
-            border-radius: 12px !important;
-            padding: 12px !important;
-        }
-
-        [data-testid="stFileUploader"] section * {
-            color: black !important;
+            background: #f8fbff !important;
+            border: 1.8px dashed #cdd9ee !important;
+            border-radius: 18px !important;
+            padding: 1.2rem !important;
         }
 
         [data-testid="stFileUploaderDropzone"] {
-            background: #e9e9e9 !important;
-            border: 1px dashed #cfcfcf !important;
-            border-radius: 12px !important;
-        }
-
-        [data-testid="stFileUploaderDropzone"] * {
-            color: black !important;
+            background: transparent !important;
+            border: none !important;
+            min-height: 150px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
         }
 
         [data-testid="stFileUploaderDropzoneInstructions"] {
-            color: black !important;
+            display: block !important;
+            text-align: center !important;
+        }
+
+        [data-testid="stFileUploaderDropzoneInstructions"] > div {
+            color: #0f172a !important;
+            font-weight: 700 !important;
+            font-size: 1rem !important;
+            text-align: center !important;
+        }
+
+        [data-testid="stFileUploader"] small {
+            display: none !important;
         }
 
         [data-testid="stFileUploaderDropzone"] button {
-            background: #efefef !important;
-            color: black !important;
-            border: 1px solid #c2c2c2 !important;
+            display: none !important;
         }
 
-        /* FIX: only restore uploader arrows */
+        [data-testid="stFileUploader"] > div:last-child button,
+        [data-testid="stFileUploader"] button[kind] {
+            background: #2563eb !important;
+            color: white !important;
+            border: none !important;
+            border-radius: 12px !important;
+            font-weight: 700 !important;
+            padding: 0.65rem 1.25rem !important;
+        }
+
+        [data-testid="stFileUploaderDropzoneInstructions"] > div {
+            font-size: 0 !important;
+            line-height: 0 !important;
+        }
+
+        [data-testid="stFileUploaderDropzoneInstructions"] > div::after {
+            content: "Browse files";
+            display: block;
+            font-size: 1rem;
+            line-height: 1.4;
+            font-weight: 700;
+            color: #64748b;
+            text-align: center;
+            margin-top: 0.6rem;
+        }
+
+        [data-testid="stFileUploader"] button:hover {
+            background: #1d4ed8 !important;
+        }
+
+        [data-testid="stFileUploader"] button span {
+            color: white !important;
+        }
+
         [data-testid="stFileUploader"] button svg {
-         fill: black !important;
+            fill: white !important;
         }
 
-        /* Fix uploaded file names / page count / helper text showing white */
-        [data-testid="stFileUploader"] small,
-        [data-testid="stFileUploader"] span,
-        [data-testid="stFileUploader"] p,
-        [data-testid="stFileUploader"] label,
-        [data-testid="stFileUploaderFile"] *,
-        [data-testid="stFileUploaderDropzone"] span,
-        [data-testid="stFileUploaderDropzone"] small,
-        [data-testid="stFileUploader"] button span,
-        [data-testid="stFileUploader"] div[role="button"] span {
-            color: black !important;
+        [data-testid="stFileUploaderFile"] * {
+            color: #0f172a !important;
         }
 
-        /* Hide Streamlit header (black bar fix) */
-        [data-testid="stHeader"] {
-            display: none !important;
+        .stTextArea textarea {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border: 1.5px solid #cbd5e1 !important;
+            border-radius: 18px !important;
+            padding: 1rem !important;
+            font-size: 1rem !important;
+            min-height: 330px !important;
+            box-shadow: none !important;
         }
 
-        [data-testid="stToolbar"] {
-            display: none !important;
+        .stTextArea textarea:focus {
+            border-color: #93c5fd !important;
+            box-shadow: 0 0 0 1px #93c5fd !important;
         }
 
-        #MainMenu {
-            visibility: hidden !important;
+        .stButton > button {
+            background: #2563eb !important;
+            color: white !important;
+            border: none !important;
+            border-radius: 14px !important;
+            font-weight: 700 !important;
+            min-height: 50px !important;
+            box-shadow: 0 8px 18px rgba(37, 99, 235, 0.18) !important;
         }
 
-        header {
-            visibility: hidden !important;
-            height: 0px !important;
+        .stButton > button span,
+        .stButton > button div,
+        .stButton > button p {
+            color: white !important;
         }
 
+        .stButton > button:hover {
+            background: #1d4ed8 !important;
+            color: white !important;
+        }
+
+        .stButton > button span {
+            color: white !important;
+        }
+
+        .footer-note {
+            text-align: center;
+            color: #64748b !important;
+            font-size: 0.95rem;
+            margin-top: 0.9rem;
+        }
+
+        .wireframe-rank-circle {
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            background: #e5e7eb;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            color: #111827 !important;
+        }
+
+        .wireframe-score-circle {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: #e5e7eb;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            color: #111827 !important;
+        }
+
+        .wireframe-divider {
+            border-bottom: 1px solid #d9e1ec;
+            margin-top: 0.6rem;
+            margin-bottom: 0.6rem;
+        }
+
+        .wireframe-small-muted {
+            color: #64748b !important;
+            font-size: 0.95rem;
+        }
+
+        .wireframe-detail-score-title {
+            font-size: 1.6rem;
+            font-weight: 800;
+            color: #0f172a !important;
+        }
+
+        .stTextInput input {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border: 1px solid #dbe4f0 !important;
+            border-radius: 14px !important;
+            box-shadow: none !important;
+        }
+
+        .stTextInput input::placeholder {
+            color: #64748b !important;
+            opacity: 1 !important;
+        }
+
+        .stTextInput input:focus {
+            border-color: #93c5fd !important;
+            box-shadow: 0 0 0 1px #93c5fd !important;
+        }
+
+        [data-testid="stDataFrame"] {
+            border-radius: 14px !important;
+            overflow: hidden !important;
+        }
+
+        /* Rankings page */
+        .page-header-title {
+            font-size: 3rem;
+            font-weight: 800;
+            color: #112a63 !important;
+            margin-bottom: 0.15rem;
+        }
+
+        .page-header-subtitle {
+            font-size: 1.05rem;
+            color: #64748b !important;
+            margin-bottom: 1.5rem;
+        }
+
+        .back-btn-wrap {
+            margin-top: 0.3rem;
+        }
+
+        .rankings-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 22px;
+            padding: 1.1rem 1.2rem;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+            margin-top: 1rem;
+        }
+
+        .rankings-header {
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #475569 !important;
+            padding: 0.35rem 0.2rem 1rem 0.2rem;
+        }
+
+        .rankings-row {
+            padding: 1rem 0.2rem;
+            border-top: 1px solid #e5edf6;
+        }
+
+        .rank-badge {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: #e5e7eb;
+            color: #111827 !important;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.1rem;
+        }
+
+        .rank-badge.top-rank {
+            background: #dbe7ff;
+            color: #2563eb !important;
+        }
+
+        .candidate-name {
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: #0f172a !important;
+            margin-bottom: 0.15rem;
+        }
+
+        .candidate-sub {
+            font-size: 0.95rem;
+            color: #64748b !important;
+        }
+
+        .score-ring {
+            width: 62px;
+            height: 62px;
+            border-radius: 50%;
+            background: #eef2f7;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            color: #111827 !important;
+            font-size: 1rem;
+        }
+
+        .fit-pill {
+            display: inline-block;
+            padding: 0.45rem 0.8rem;
+            border-radius: 999px;
+            font-size: 0.92rem;
+            font-weight: 700;
+        }
+
+        .fit-pill.strong {
+            background: #dcfce7;
+            color: #166534 !important;
+        }
+
+        .fit-pill.moderate {
+            background: #fef3c7;
+            color: #92400e !important;
+        }
+
+        .fit-pill.low {
+            background: #ffedd5;
+            color: #c2410c !important;
+        }
+
+        .fit-pill.weak {
+            background: #fee2e2;
+            color: #b91c1c !important;
+        }
+
+        .search-note {
+            color: #64748b !important;
+            font-size: 0.95rem;
+            text-align: right;
+            padding-top: 0.35rem;
+        }
+
+        button[kind="secondary"] {
+            color: white; !important;
+            border-radius: 12px !important;
+            min-height: 42px !important;
+            font-weight: 700 !important;
+            box-shadow: none !important;
+        }
+
+        /* Detail page */
+        .detail-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 22px;
+            padding: 1.2rem 1.25rem;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+        }
+
+        .detail-candidate-name {
+            font-size: 1.75rem;
+            font-weight: 800;
+            color: #0f172a !important;
+            line-height: 1.15;
+        }
+
+        .detail-muted {
+            font-size: 0.95rem;
+            color: #64748b !important;
+            margin-top: 0.25rem;
+        }
+
+        .detail-score-circle {
+            width: 92px;
+            height: 92px;
+            border-radius: 50%;
+            background: #eef2f7;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 2rem;
+            color: #111827 !important;
+        }
+
+        .detail-section-heading {
+            font-size: 1.08rem;
+            font-weight: 800;
+            color: #112a63 !important;
+            margin-bottom: 0.8rem;
+        }
+
+        .detail-divider {
+            border-bottom: 1px solid #e5edf6;
+            margin-top: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .detail-chip-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 0.55rem;
+        }
+
+        .detail-chip {
+            display: inline-block;
+            background: #eef4ff;
+            color: #1d4ed8 !important;
+            padding: 0.45rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.92rem;
+            font-weight: 700;
+        }
+
+        .detail-chip-score {
+            color: #0f172a !important;
+            font-weight: 800;
+            font-size: 0.95rem;
+        }
+
+        .detail-warning-chip {
+            display: inline-block;
+            background: #fee2e2;
+            color: #b91c1c !important;
+            padding: 0.42rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            margin-right: 0.45rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .detail-tech-label {
+            color: #475569 !important;
+            font-size: 0.95rem;
+            padding: 0.35rem 0;
+        }
+
+        .detail-tech-value {
+            color: #0f172a !important;
+            font-size: 0.95rem;
+            font-weight: 700;
+            text-align: right;
+            padding: 0.35rem 0;
+        }
+
+        .detail-score-label {
+            color: #0f172a !important;
+            font-size: 0.95rem;
+            font-weight: 700;
+        }
+
+        .detail-score-pct {
+            color: #475569 !important;
+            font-size: 0.92rem;
+            font-weight: 700;
+            text-align: right;
+        }
+
+        .detail-body-text {
+            color: #0f172a !important;
+            font-size: 0.98rem;
+            line-height: 1.6;
+        }
+
+        .detail-highlight-box {
+            background: #f8fbff;
+            border: 1px solid #dbeafe;
+            border-radius: 14px;
+            padding: 0.85rem 1rem;
+            color: #1e3a8a !important;
+            margin-top: 0.8rem;
+        }
+
+        .question-item {
+            color: #0f172a !important;
+            font-size: 0.96rem;
+            line-height: 1.5;
+            margin-bottom: 0.55rem;
+        }
         </style>
         """,
         unsafe_allow_html=True,
@@ -634,134 +1024,163 @@ def _score_to_percent(score: float) -> int:
 # - Added timing logs for parse, rank, save, and total screening time.
 # -----------------------------------------------------
 def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
-    st.markdown("<h1 style='text-align:center;'>Smart Resume Screening</h1>", unsafe_allow_html=True)
-    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div class='page-title'>Smart Resume Screening</div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class='page-subtitle'>Upload resumes and compare them against a job description.</div>",
+        unsafe_allow_html=True,
+    )
 
-    left, center, right = st.columns([1, 2.8, 1])
+    st.markdown("<div style='height: 0.8rem;'></div>", unsafe_allow_html=True)
 
-    with center:
-        st.markdown("<h3>Upload Resume Files</h3>", unsafe_allow_html=True)
+    step1, step_div, step2 = st.columns([1.15, 0.08, 1.15])
 
-        
+    with step1:
+        c1, t1 = st.columns([0.18, 0.82])
+        with c1:
+            st.markdown("<div class='step-circle'>1</div>", unsafe_allow_html=True)
+        with t1:
+            st.markdown("<div class='step-title'>1. Upload files</div>", unsafe_allow_html=True)
+            st.markdown("<div class='step-subtitle'>Add multiple resumes to compare</div>", unsafe_allow_html=True)
+
+    with step_div:
+        st.markdown("<div class='step-divider'></div>", unsafe_allow_html=True)
+
+    with step2:
+        c2, t2 = st.columns([0.18, 0.82])
+        with c2:
+            st.markdown("<div class='step-circle'>2</div>", unsafe_allow_html=True)
+        with t2:
+            st.markdown("<div class='step-title'>2. Paste job description</div>", unsafe_allow_html=True)
+            st.markdown("<div class='step-subtitle'>Provide the role details for screening</div>", unsafe_allow_html=True)
+
+    st.markdown("<div style='height: 1rem;'></div>", unsafe_allow_html=True)
+
+    left_col, right_col = st.columns(2, gap="large")
+
+    with left_col:
+        st.markdown("<div class='section-title'>Upload Resume Files</div>", unsafe_allow_html=True)
+
         uploaded_files = st.file_uploader(
-            "Drag and drop PDFs or DOCX files or Browse",
-            type=["pdf", "docx"],
-            accept_multiple_files=True,
-            key="resume_uploader",
+        "Drag and drop PDF or DOCX files here",
+        type=["pdf", "docx"],
+        accept_multiple_files=True,
         )
-        
 
-        st.markdown("<h3>Job Description</h3>", unsafe_allow_html=True)
+    with right_col:
+        st.markdown("<div class='section-title'>Job Description</div>", unsafe_allow_html=True)
+
         state["job_description"] = st.text_area(
-            "Job Description",
+            "",
             value=state.get("job_description", ""),
-            height=180,
-            help="Paste the target job description here before ranking.",
+            height=330,
             label_visibility="collapsed",
-            key="job_description_input",
         )
 
-        st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 1rem;'></div>", unsafe_allow_html=True)
 
-        run_col1, run_col2, run_col3 = st.columns([1.2, 1.1, 1.2])
-        with run_col2:
-            run_clicked = st.button("Run Screening", width="stretch")
+    run_col1, run_col2, run_col3 = st.columns([2.2, 1.3, 2.2])
 
-        if run_clicked:
-            if not uploaded_files:
-                st.warning("Please upload at least one PDF or DOCX resume.")
-                return state
+    with run_col2:
+        run_clicked = st.button("Run Screening →", use_container_width=True)
 
-            if not _safe_str(state.get("job_description", "")):
-                st.warning("Please enter a job description before running screening.")
-                return state
+    st.markdown(
+        "<div class='footer-note'>Accepted formats: PDF, DOCX &nbsp;&nbsp;•&nbsp;&nbsp; Upload multiple resumes to compare candidates.</div>",
+        unsafe_allow_html=True,
+    )
 
-            with st.spinner("Parsing, ranking, and saving resumes..."):
-                start_total = time.time()
+    if run_clicked:
+        if not uploaded_files:
+            st.warning("Please upload at least one PDF or DOCX resume.")
+            return state
 
-                start_parse = time.time()
-                parsed_resumes = _parse_uploaded_resumes(uploaded_files)
-                parse_time = time.time() - start_parse
+        if not _safe_str(state.get("job_description", "")):
+            st.warning("Please enter a job description before running screening.")
+            return state
 
-                start_rank = time.time()
-                ingest_candidates(state, parsed_resumes=parsed_resumes)
-                run_ranking(state)
-                rank_time = time.time() - start_rank
+        with st.spinner("Parsing, ranking, and saving resumes..."):
+            start_total = time.time()
 
-                # -----------------------------------------------------
-                # Aniya Stanford
-                # Storage and persistence integration for dashboard flow
-                #
-                # PERFORMANCE CHANGED:
-                # - Save only parsed resumes and ranked candidates here.
-                # - Do not generate interview questions during initial upload.
-                # -----------------------------------------------------
-                start_save = time.time()
-                conn = get_db_connection()
+            start_parse = time.time()
+            parsed_resumes = _parse_uploaded_resumes(uploaded_files)
+            parse_time = time.time() - start_parse
 
-                try:
-                    resume_id_lookup: Dict[str, int] = {}
+            start_rank = time.time()
+            ingest_candidates(state, parsed_resumes=parsed_resumes)
+            run_ranking(state)
+            rank_time = time.time() - start_rank
 
-                    # Store parsed resumes
-                    for parsed_resume in parsed_resumes:
-                        resume_id = insert_parsed_resume(conn, parsed_resume)
+    # -----------------------------------------------------
+    # Aniya Stanford
+    # Storage and persistence integration for dashboard flow
+    #
+    # PERFORMANCE CHANGED:
+    # - Save only parsed resumes and ranked candidates here.
+    # - Do not generate interview questions during initial upload.
+    # -----------------------------------------------------
+            start_save = time.time()
+            conn = get_db_connection()
 
-                        email_key = (parsed_resume.get("email", "") or "").strip().lower()
-                        name_key = (parsed_resume.get("full_name", "") or "").strip().lower()
+            try:
+                resume_id_lookup: Dict[str, int] = {}
 
-                        if email_key:
-                            resume_id_lookup[email_key] = resume_id
-                        elif name_key:
-                            resume_id_lookup[name_key] = resume_id
+                for parsed_resume in parsed_resumes:
+                    resume_id = insert_parsed_resume(conn, parsed_resume)
 
-                    # Store ranked candidates
-                    ranked_candidates = state.get("ranked_candidates", []) or []
-                    store_ranked_candidates(
-                        conn=conn,
-                        ranked_candidates=ranked_candidates,
-                        job_description=state.get("job_description", ""),
-                        resume_id_lookup=resume_id_lookup,
-                    )
+                    email_key = (parsed_resume.get("email", "") or "").strip().lower()
+                    name_key = (parsed_resume.get("full_name", "") or "").strip().lower()
 
-                finally:
-                    close_db_connection(conn)
+                    if email_key:
+                        resume_id_lookup[email_key] = resume_id
+                    elif name_key:
+                        resume_id_lookup[name_key] = resume_id
 
-                save_time = time.time() - start_save
-                total_time = time.time() - start_total
-
-                # -----------------------------------------------------
-                # Aniya Stanford PERFORMANCE UPDATE
-                # Lightweight timing logs for performance visibility
-                # -----------------------------------------------------
-                print(f"Parse time: {parse_time:.2f}s")
-                print(f"Rank time: {rank_time:.2f}s")
-                print(f"Save time: {save_time:.2f}s")
-                print(f"Total screening time: {total_time:.2f}s")
-
-                _log(
-                    state,
-                    "screening_timing",
-                    {
-                        "parse_time_sec": round(parse_time, 2),
-                        "rank_time_sec": round(rank_time, 2),
-                        "save_time_sec": round(save_time, 2),
-                        "total_time_sec": round(total_time, 2),
-                        "resume_count": len(parsed_resumes),
-                    },
+                ranked_candidates = state.get("ranked_candidates", []) or []
+                store_ranked_candidates(
+                    conn=conn,
+                    ranked_candidates=ranked_candidates,
+                    job_description=state.get("job_description", ""),
+                    resume_id_lookup=resume_id_lookup,
                 )
 
-                # Aniya Stanford UI UPDATE:
-                # - Move directly to results wireframe when screening finishes.
-                state["_current_screen"] = "results"
+            finally:
+                close_db_connection(conn)
 
-            st.success(f"Screening complete. Parsed {len(parsed_resumes)} resume(s) and saved results to the database.")
+            save_time = time.time() - start_save
+            total_time = time.time() - start_total
+
+        # -----------------------------------------------------
+        # Aniya Stanford PERFORMANCE UPDATE
+        # Lightweight timing logs for performance visibility
+        # -----------------------------------------------------
+            print(f"Parse time: {parse_time:.2f}s")
+            print(f"Rank time: {rank_time:.2f}s")
+            print(f"Save time: {save_time:.2f}s")
+            print(f"Total screening time: {total_time:.2f}s")
+
+            _log(
+                state,
+                "screening_timing",
+                {
+                    "parse_time_sec": round(parse_time, 2),
+                    "rank_time_sec": round(rank_time, 2),
+                    "save_time_sec": round(save_time, 2),
+                    "total_time_sec": round(total_time, 2),
+                    "resume_count": len(parsed_resumes),
+                },
+            )
 
             # Aniya Stanford UI UPDATE:
-            # - Force immediate screen transition after upload + ranking.
-            st.rerun()
+            # - Move directly to results wireframe when screening finishes.
+            state["_current_screen"] = "results"
+
+        st.success(
+            f"Screening complete. Parsed {len(parsed_resumes)} resume(s) and saved results to the database."
+        )
+        # Aniya Stanford UI UPDATE:
+        # - Force immediate screen transition after upload + ranking.
+        st.rerun()
 
     return state
-
 
 # -----------------------------------------------------
 # Neal Valdez
@@ -781,16 +1200,34 @@ def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
         st.info("No ranked candidates yet. Upload resumes and run screening first.")
         return
 
-    top_left, top_right = st.columns([1, 11], vertical_alignment="center")
+    top_left, top_right = st.columns([1, 11], vertical_alignment="top")
+
     with top_left:
+        st.markdown("<div class='back-btn-wrap'>", unsafe_allow_html=True)
         if st.button("←", key="back_to_upload_results"):
             state["_current_screen"] = "upload"
             st.rerun()
+        st.markdown("</div>", unsafe_allow_html=True)
 
     with top_right:
-        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+        st.markdown("<div class='page-header-title'>Candidate Rankings</div>", unsafe_allow_html=True)
+        st.markdown(
+            "<div class='page-header-subtitle'>Review ranked candidates and open individual details.</div>",
+            unsafe_allow_html=True,
+        )
 
-    visible = state.get("ranked_candidates", [])
+    search_col, info_col = st.columns([4.2, 1.3], vertical_alignment="center")
+
+    with search_col:
+        q = st.text_input(
+            "Search candidates...",
+            value="",
+            key="candidate_search",
+            label_visibility="collapsed",
+            placeholder="Search by name, email, or resume file",
+        ).strip().lower()
+
+    visible = list(ranked)
 
     def _sort_val(c: Dict[str, Any]):
         k = state["sort"]["key"]
@@ -806,7 +1243,6 @@ def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
 
     visible = sorted(visible, key=_sort_val, reverse=bool(state["sort"]["descending"]))
 
-    q = st.text_input("Search candidates...", value="", key="candidate_search").strip().lower()
     if q:
         visible = [
             c for c in visible
@@ -815,52 +1251,84 @@ def recruiter_candidate_ranking_list_view(state: Dict[str, Any]) -> None:
             or q in _safe_str(c.get("_source_file", "")).lower()
         ]
 
+    with info_col:
+        st.markdown(
+            f"<div class='search-note'>{len(visible)} candidate(s)</div>",
+            unsafe_allow_html=True,
+        )
+
     if not visible:
         st.warning("No candidates match current filters/search.")
         return
 
-    header_cols = st.columns([1.1, 3.4, 2.0, 1.6])
-    header_cols[0].markdown("**Rank**")
-    header_cols[1].markdown("**Candidate / Resume**")
-    header_cols[2].markdown("**Overall Matching Score**")
-    header_cols[3].markdown("**Details**")
 
-    st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+    header_cols = st.columns([1.0, 3.8, 1.5, 1.6, 1.7], vertical_alignment="center")
+    header_cols[0].markdown("<div class='rankings-header'>Rank</div>", unsafe_allow_html=True)
+    header_cols[1].markdown("<div class='rankings-header'>Candidate / Resume</div>", unsafe_allow_html=True)
+    header_cols[2].markdown("<div class='rankings-header'>Score</div>", unsafe_allow_html=True)
+    header_cols[3].markdown("<div class='rankings-header'>Fit</div>", unsafe_allow_html=True)
+    header_cols[4].markdown("<div class='rankings-header'>Details</div>", unsafe_allow_html=True)
 
-    for c in visible:
-        row_cols = st.columns([1.1, 3.4, 2.0, 1.6], vertical_alignment="center")
+    for idx, c in enumerate(visible):
+        row_cols = st.columns([1.0, 3.8, 1.5, 1.6, 1.7], vertical_alignment="center")
+
+        score_percent = _score_to_percent(float(c.get("overall_score", 0.0) or 0.0))
+        resume_label = _safe_str(c.get("_source_file", "")) or _safe_str(c.get("full_name", "Unknown"))
+        display_name = _safe_str(c.get("full_name", ""))
+        email = _safe_str(c.get("email", ""))
+
+        if score_percent >= 70:
+            fit_class, fit_text = "strong", "Strong Match"
+        elif score_percent >= 40:
+            fit_class, fit_text = "moderate", "Moderate Match"
+        elif score_percent >= 20:
+            fit_class, fit_text = "low", "Low Match"
+        else:
+            fit_class, fit_text = "weak", "Weak Match"
 
         with row_cols[0]:
+            badge_class = "rank-badge top-rank" if idx == 0 else "rank-badge"
             st.markdown(
-                f"<div class='wireframe-rank-circle'>{c.get('rank', '-')}</div>",
-                unsafe_allow_html=True
+                f"<div class='rankings-row'><div class='{badge_class}'>{c.get('rank', '-')}</div></div>",
+                unsafe_allow_html=True,
             )
 
         with row_cols[1]:
-            resume_label = _safe_str(c.get("_source_file", "")) or _safe_str(c.get("full_name", "Unknown"))
-            st.markdown(f"**{resume_label}**")
-            if _safe_str(c.get("full_name", "")) and resume_label != _safe_str(c.get("full_name", "")):
-                st.caption(c.get("full_name", ""))
-            elif _safe_str(c.get("email", "")):
-                st.caption(c.get("email", ""))
+            sub_line = display_name if display_name and resume_label != display_name else email
+            st.markdown(
+                f"""
+                <div class='rankings-row'>
+                    <div class='candidate-name'>{resume_label}</div>
+                    <div class='candidate-sub'>{sub_line}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
         with row_cols[2]:
-            score_percent = _score_to_percent(float(c.get("overall_score", 0.0) or 0.0))
             st.markdown(
-                f"<div class='wireframe-score-circle'>{score_percent}</div>",
-                unsafe_allow_html=True
+                f"<div class='rankings-row'><div class='score-ring'>{score_percent}</div></div>",
+                unsafe_allow_html=True,
             )
 
         with row_cols[3]:
+            st.markdown(
+                f"<div class='rankings-row'><span class='fit-pill {fit_class}'>{fit_text}</span></div>",
+                unsafe_allow_html=True,
+            )
+
+        with row_cols[4]:
             detail_key = f"detail_{_candidate_key(c)}_{c.get('rank', '')}"
-            if st.button("View Detail", key=detail_key, width="stretch"):
+            st.markdown("<div class='rankings-row'>", unsafe_allow_html=True)
+            if st.button("View Detail", key=detail_key, use_container_width=True, type="secondary"):
                 selector = c.get("email") or c.get("full_name") or ""
                 select_candidate(state, selector)
                 state["_selected_parsed_resume"] = state.get("_parsed_lookup", {}).get(_candidate_key(c))
                 state["_current_screen"] = "detail"
                 st.rerun()
+            st.markdown("</div>", unsafe_allow_html=True)
 
-        st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+
 
 
 # -----------------------------------------------------
@@ -892,154 +1360,228 @@ def recruiter_candidate_detail_view(state: Dict[str, Any]) -> None:
     if parsed_resume is None:
         parsed_resume = get_selected_candidate_parsed_resume(state)
 
-    top_left, top_right = st.columns([1, 8], vertical_alignment="center")
+    top_left, top_right = st.columns([1, 10], vertical_alignment="top")
     with top_left:
         if st.button("←", key="back_to_results_detail"):
             state["_current_screen"] = "results"
             st.rerun()
-    with top_right:
-        st.markdown("<h1 style='margin-bottom: 0;'>Candidate Details</h1>", unsafe_allow_html=True)
 
-    st.markdown(f"### {profile['full_name']}")
+    with top_right:
+        st.markdown("<div class='page-header-title'>Candidate Details</div>", unsafe_allow_html=True)
+        st.markdown(
+            "<div class='page-header-subtitle'>Review match strength, explanation, and interview questions.</div>",
+            unsafe_allow_html=True,
+        )
+
+    st.markdown("<div style='height: 0.4rem;'></div>", unsafe_allow_html=True)
+
     file_label = ""
     if parsed_resume:
         file_label = _safe_str(parsed_resume.get("_source_file", ""))
-    if file_label:
-        st.markdown(f"<div class='wireframe-small-muted'>{file_label}</div>", unsafe_allow_html=True)
-    elif profile["email"]:
-        st.markdown(f"<div class='wireframe-small-muted'>{profile['email']}</div>", unsafe_allow_html=True)
 
-    st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+    score_percent = _score_to_percent(profile["overall_score"])
 
-    score_cols = st.columns([1.2, 6.5], vertical_alignment="center")
-    with score_cols[0]:
-        score_percent = _score_to_percent(profile["overall_score"])
+    left_col, right_col = st.columns([1.1, 1.35], gap="large")
+
+    with left_col:
+        
         st.markdown(
-            f"<div class='wireframe-score-circle' style='width:70px;height:70px;font-size:1.8rem;'>{score_percent}</div>",
-            unsafe_allow_html=True
+            f"<div class='detail-candidate-name'>{profile['full_name'] or 'Unknown Candidate'}</div>",
+            unsafe_allow_html=True,
         )
-    with score_cols[1]:
-        st.markdown("<div class='wireframe-detail-score-title'>Overall Match Score</div>", unsafe_allow_html=True)
 
-    st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+        if file_label:
+            st.markdown(f"<div class='detail-muted'>{file_label}</div>", unsafe_allow_html=True)
+        elif profile["email"]:
+            st.markdown(f"<div class='detail-muted'>{profile['email']}</div>", unsafe_allow_html=True)
 
-    st.markdown("## Score Breakdown")
-    section_rows = [
-        {
-            "section": k.replace("_", " ").title(),
-            "score": f"{_score_to_percent(v)}%"
-        }
-        for k, v in (profile["section_scores"] or {}).items()
-    ]
-    if section_rows:
-        st.dataframe(pd.DataFrame(section_rows), width="stretch", hide_index=True)
-    else:
-        st.write("No section score breakdown available.")
+        st.markdown("<div style='height: 1rem;'></div>", unsafe_allow_html=True)
 
-    st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+        score_cols = st.columns([1, 2.1], vertical_alignment="center")
+        with score_cols[0]:
+            st.markdown(
+                f"<div class='detail-score-circle'>{score_percent}</div>",
+                unsafe_allow_html=True,
+            )
+        with score_cols[1]:
+            st.markdown("<div class='detail-section-heading'>Overall Match Score</div>", unsafe_allow_html=True)
 
-    st.markdown("## Explanation")
+            if score_percent >= 70:
+                fit_class, fit_text = "strong", "Strong Match"
+            elif score_percent >= 40:
+                fit_class, fit_text = "moderate", "Moderate Match"
+            elif score_percent >= 20:
+                fit_class, fit_text = "low", "Low Match"
+            else:
+                fit_class, fit_text = "weak", "Weak Match"
 
-    summary = profile["reason_summary"] or ""
-    summary = re.sub(r"\b\w+=\d*\.?\d+\b,?\s*", "", summary).strip(" ,")
+            st.markdown(
+                f"<span class='fit-pill {fit_class}'>{fit_text}</span>",
+                unsafe_allow_html=True,
+            )
 
-    if summary:
-        st.write(summary)
+        st.markdown("<div class='detail-divider'></div>", unsafe_allow_html=True)
 
-    if profile["top_sections"]:
-        strongest = [
-            section.replace("_", " ").title()
-            for section, _ in profile["top_sections"][:2]
+        st.markdown("<div class='detail-section-heading'>Top Matching Sections</div>", unsafe_allow_html=True)
+        if profile["top_sections"]:
+            for section, score in profile["top_sections"][:3]:
+                st.markdown(
+                    f"<div class='detail-chip-row'><span class='detail-chip'>{section.replace('_', ' ').title()}</span><span class='detail-chip-score'>{_score_to_percent(score)}%</span></div>",
+                    unsafe_allow_html=True,
+                )
+        else:
+            st.write("No top matching sections available.")
+
+        st.markdown("<div class='detail-divider'></div>", unsafe_allow_html=True)
+
+        st.markdown("<div class='detail-section-heading'>Missing / Weak Areas</div>", unsafe_allow_html=True)
+        if profile["missing_sections"]:
+            for section in profile["missing_sections"]:
+                st.markdown(
+                    f"<div class='detail-warning-chip'>{section.replace('_', ' ').title()}</div>",
+                    unsafe_allow_html=True,
+                )
+        else:
+            st.write("No major weak areas detected.")
+
+        st.markdown("<div class='detail-divider'></div>", unsafe_allow_html=True)
+
+        st.markdown("<div class='detail-section-heading'>Technical Details</div>", unsafe_allow_html=True)
+
+        tech_rows = [
+            ("Extraction Mode", profile["extraction_mode"]),
+            ("Character Count", profile["char_count"]),
+            ("Used TF-IDF Fallback", profile["flags"]["used_tfidf_fallback"]),
+            ("Quality Penalty Applied", profile["flags"]["quality_penalty_applied"]),
         ]
-        st.write(f"This candidate shows strongest alignment in {', '.join(strongest)}.")
 
-        st.write("Top Matching Sections:")
-        for section, score in profile["top_sections"]:
-            st.write(f"- {section.replace('_', ' ').title()}: {_score_to_percent(score)}%")
+        for label, value in tech_rows:
+            tech_left, tech_right = st.columns([1.6, 1], vertical_alignment="center")
+            with tech_left:
+                st.markdown(f"<div class='detail-tech-label'>{label}</div>", unsafe_allow_html=True)
+            with tech_right:
+                st.markdown(f"<div class='detail-tech-value'>{value}</div>", unsafe_allow_html=True)
 
-    if profile["missing_sections"]:
-        st.write("Missing or Weak Areas:")
-        for section in profile["missing_sections"]:
-            st.write(f"- {section.replace('_', ' ')}")
+        
 
-    st.write("Technical Details:")
+    with right_col:
+        
+        st.markdown("<div class='detail-section-heading'>Score Breakdown</div>", unsafe_allow_html=True)
 
-    explanation_cols = st.columns(2)
-    with explanation_cols[0]:
-        st.write(f"Extraction Mode: {profile['extraction_mode']}")
-        st.write(f"Character Count: {profile['char_count']}")
-    with explanation_cols[1]:
-        st.write(f"Used TF-IDF Fallback: {profile['flags']['used_tfidf_fallback']}")
-        st.write(f"Quality Penalty Applied: {profile['flags']['quality_penalty_applied']}")
+        section_scores = profile["section_scores"] or {}
+        if section_scores:
+            for section, score in section_scores.items():
+                pct = _score_to_percent(score)
+                row_left, row_mid, row_right = st.columns([2.4, 2.8, 0.7], vertical_alignment="center")
+                with row_left:
+                    st.markdown(
+                        f"<div class='detail-score-label'>{section.replace('_', ' ').title()}</div>",
+                        unsafe_allow_html=True,
+                    )
+                with row_mid:
+                    st.progress(max(0, min(100, pct)) / 100)
+                with row_right:
+                    st.markdown(f"<div class='detail-score-pct'>{pct}%</div>", unsafe_allow_html=True)
+        else:
+            st.write("No section score breakdown available.")
 
-    st.markdown("<div class='wireframe-divider'></div>", unsafe_allow_html=True)
+        st.markdown("<div class='detail-divider'></div>", unsafe_allow_html=True)
 
-    st.markdown("## Interview Questions")
+        st.markdown("<div class='detail-section-heading'>Explanation</div>", unsafe_allow_html=True)
 
-    if parsed_resume is None:
-        st.write("Interview questions could not be generated for this candidate.")
-        return
+        summary = profile["reason_summary"] or ""
+        summary = re.sub(r"\b\w+=\d*\.?\d+\b,?\s*", "", summary).strip(" ,")
 
-    # -----------------------------------------------------
-    # Aniya Stanford PERFORMANCE UPDATE
-    # - Check cache first so previously generated questions are reused.
-    # -----------------------------------------------------
-    cache_key = _question_cache_key(candidate, state.get("job_description", ""))
-    question_cache = state.setdefault("_question_cache", {})
-    questions_out = question_cache.get(cache_key)
+        if summary:
+            st.markdown(f"<div class='detail-body-text'>{summary}</div>", unsafe_allow_html=True)
+
+        if profile["top_sections"]:
+            strongest = [
+                section.replace("_", " ").title()
+                for section, _ in profile["top_sections"][:2]
+            ]
+            st.markdown(
+                f"<div class='detail-highlight-box'>Strongest alignment in <b>{', '.join(strongest)}</b>.</div>",
+                unsafe_allow_html=True,
+            )
+
+        st.markdown("<div class='detail-divider'></div>", unsafe_allow_html=True)
+
+        st.markdown("<div class='detail-section-heading'>Interview Questions</div>", unsafe_allow_html=True)
+
+        if parsed_resume is None:
+            st.write("Interview questions could not be generated for this candidate.")
+            return
+
+        cache_key = _question_cache_key(candidate, state.get("job_description", ""))
+        question_cache = state.setdefault("_question_cache", {})
+        questions_out = question_cache.get(cache_key)
 
 
     # -----------------------------------------------------
     # Aniya Stanford PERFORMANCE UPDATE
     # - Generate only when the recruiter clicks the button.
     # -----------------------------------------------------
-    if st.button("Generate Interview Questions", key=f"gen_q_{_candidate_key(candidate)}", width="stretch"):
-        start_questions = time.time()
-        with st.spinner("Preparing interview questions..."):
-            questions_out = generate_recruiter_ready_questions(
-                parsed_resume=parsed_resume,
-                job_description=state.get("job_description", "")
+        if st.button(
+            "Generate Interview Questions",
+            key=f"gen_q_{_candidate_key(candidate)}_{profile['full_name']}_{file_label}",
+            use_container_width=True,
+            type="primary",
+        ):
+            start_questions = time.time()
+            with st.spinner("Preparing interview questions..."):
+                questions_out = generate_recruiter_ready_questions(
+                    parsed_resume=parsed_resume,
+                    job_description=state.get("job_description", "")
+                )
+            question_time = time.time() - start_questions
+
+            print(f"Interview question generation time: {question_time:.2f}s")
+
+            _log(
+                state,
+                "question_generation_timing",
+                {
+                    "candidate": profile["full_name"],
+                    "candidate_key": _candidate_key(candidate),
+                    "question_time_sec": round(question_time, 2),
+                },
             )
-        question_time = time.time() - start_questions
 
-        print(f"Interview question generation time: {question_time:.2f}s")
+            if questions_out:
+                question_cache[cache_key] = questions_out
 
-        _log(
-            state,
-            "question_generation_timing",
-            {
-                "candidate": profile["full_name"],
-                "candidate_key": _candidate_key(candidate),
-                "question_time_sec": round(question_time, 2),
-            },
-        )
+        if not questions_out:
+            st.markdown(
+                "<div class='detail-muted'>Click the button above to generate interview questions.</div>",
+                unsafe_allow_html=True,
+            )
+            st.markdown("</div>", unsafe_allow_html=True)
+            return
 
-        if questions_out:
-            question_cache[cache_key] = questions_out
+        reviewed = questions_out.get("reviewed_questions", {})
 
-    if not questions_out:
-        st.write("Click the button above to generate interview questions.")
-        return
+        question_list: List[str] = []
+        for section_key in [
+            "technical_questions",
+            "skill_questions",
+            "general_questions",
+            "non_technical_questions",
+            "other_questions",
+        ]:
+            items = reviewed.get(section_key, []) or []
+            for q in items:
+                question_list.append(q)
 
-    reviewed = questions_out.get("reviewed_questions", {})
+        if question_list:
+            for q in question_list:
+                st.markdown(f"<div class='question-item'>• {q}</div>", unsafe_allow_html=True)
+        else:
+            st.write("No interview questions available.")
 
-    question_list: List[str] = []
-    for section_key in [
-        "technical_questions",
-        "skill_questions",
-        "general_questions",
-        "non_technical_questions",
-        "other_questions",
-    ]:
-        items = reviewed.get(section_key, []) or []
-        for q in items:
-            question_list.append(q)
+        st.markdown("</div>", unsafe_allow_html=True)
 
-    if question_list:
-        for q in question_list:
-            st.write(f"• {q}")
-    else:
-        st.write("No interview questions available.")
+    
 
 
 # -----------------------------------------------------
