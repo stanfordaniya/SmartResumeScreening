@@ -115,7 +115,8 @@ SmartResumeScreening/
   SQLite connection, schema, and persistence logic for parsed resumes, rankings, and interview questions.
 
 - `scripts/`  
-  Runnable entry points for the console demo and the Streamlit dashboard.
+  Runnable entry points for the console demo and the Streamlit dashboard, including `run_demo.py` and `run_dashboard.py`.  
+  `recruiter_dashboard.py` contains dashboard UI logic used by `run_dashboard.py` - not meant to be run independently.
 
 - `data/`  
   Sample job descriptions, resumes, and the local SQLite database.
@@ -274,5 +275,6 @@ This is a prototype and has some practical limitations:
 
 ## Team
 
-Team 01  
-Smart Resume Screening Capstone Project
+Team 01  - 
+Smart Resume Screening Capstone Project for IT 4983
+James Sharman, Aniya Stanford, Terrence Wesh, Neal Valdez, and Ada Guo
