@@ -1097,26 +1097,45 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
             st.warning("Please enter a job description before running screening.")
             return state
 
-        with st.spinner("Parsing, ranking, and saving resumes..."):
+        if run_clicked:
+            if not uploaded_files:
+                st.warning("Please upload at least one PDF or DOCX resume.")
+                return state
+
+            if not _safe_str(state.get("job_description", "")):
+                st.warning("Please enter a job description before running screening.")
+                return state
+
+            progress_text = st.empty()
+            progress_bar = st.progress(0)
+
+            progress_text.text("Starting screening...")
             start_total = time.time()
 
+            progress_text.text("Parsing resumes...")
+            progress_bar.progress(20)
             start_parse = time.time()
             parsed_resumes = _parse_uploaded_resumes(uploaded_files)
             parse_time = time.time() - start_parse
 
+            progress_text.text("Ranking candidates...")
+            progress_bar.progress(55)
             start_rank = time.time()
             ingest_candidates(state, parsed_resumes=parsed_resumes)
             run_ranking(state)
             rank_time = time.time() - start_rank
 
-    # -----------------------------------------------------
-    # Aniya Stanford
-    # Storage and persistence integration for dashboard flow
-    #
-    # PERFORMANCE CHANGED:
-    # - Save only parsed resumes and ranked candidates here.
-    # - Do not generate interview questions during initial upload.
-    # -----------------------------------------------------
+            progress_text.text("Saving results...")
+            progress_bar.progress(80)
+
+            # -----------------------------------------------------
+            # Aniya Stanford
+            # Storage and persistence integration for dashboard flow
+            #
+            # PERFORMANCE CHANGED:
+            # - Save only parsed resumes and ranked candidates here.
+            # - Do not generate interview questions during initial upload.
+            # -----------------------------------------------------
             start_save = time.time()
             conn = get_db_connection()
 
@@ -1148,10 +1167,13 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
             save_time = time.time() - start_save
             total_time = time.time() - start_total
 
-        # -----------------------------------------------------
-        # Aniya Stanford PERFORMANCE UPDATE
-        # Lightweight timing logs for performance visibility
-        # -----------------------------------------------------
+            progress_text.text("Finalizing...")
+            progress_bar.progress(100)
+
+            # -----------------------------------------------------
+            # Aniya Stanford PERFORMANCE UPDATE
+            # Lightweight timing logs for performance visibility
+            # -----------------------------------------------------
             print(f"Parse time: {parse_time:.2f}s")
             print(f"Rank time: {rank_time:.2f}s")
             print(f"Save time: {save_time:.2f}s")
@@ -1173,12 +1195,16 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
             # - Move directly to results wireframe when screening finishes.
             state["_current_screen"] = "results"
 
-        st.success(
-            f"Screening complete. Parsed {len(parsed_resumes)} resume(s) and saved results to the database."
-        )
-        # Aniya Stanford UI UPDATE:
-        # - Force immediate screen transition after upload + ranking.
-        st.rerun()
+            progress_bar.empty()
+            progress_text.empty()
+
+            st.success(
+                f"Screening complete. Parsed {len(parsed_resumes)} resume(s) and saved results to the database."
+            )
+
+            # Aniya Stanford UI UPDATE:
+            # - Force immediate screen transition after upload + ranking.
+            st.rerun()
 
     return state
 
