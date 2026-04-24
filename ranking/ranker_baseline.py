@@ -28,14 +28,28 @@ def compute_section_similarity(section_text: str, job_text: str) -> float:
 def compute_weighted_score(parsed_resume: dict, job_description: str) -> float:
     weights = get_ranking_weights(CANDIDATE_RANKING_CRITERIA)
 
-    total_score = 0.0
-    for section, weight in weights.items():
+    available_sections = []
+    section_scores = {}
+
+    for section in weights.keys():
         section_content = parsed_resume.get(section, "")
         if isinstance(section_content, list):
             section_content = " ".join([str(x) for x in section_content if str(x).strip()])
 
-        section_score = compute_section_similarity(section_content, job_description)
-        total_score += (float(section_score) * float(weight))
+        if str(section_content).strip():
+            available_sections.append(section)
+
+        section_scores[section] = compute_section_similarity(section_content, job_description)
+
+    active_weight_total = sum(weights[s] for s in available_sections)
+
+    if active_weight_total <= 0:
+        return 0.0
+
+    total_score = sum(
+        section_scores[s] * (weights[s] / active_weight_total)
+        for s in available_sections
+    )
 
     return round(float(total_score), 4)
 

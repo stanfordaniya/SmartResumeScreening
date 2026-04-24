@@ -329,7 +329,7 @@ def rank_candidates(
             penalty_applied = 0.0
             if q["extraction_fail"]:
                 penalty_applied = quality_penalty
-                overall = round(max(0.0, overall - quality_penalty), 4)
+                overall = round(max(0.0, overall * (1 - quality_penalty)), 4)
 
             used_tfidf_fallback = True
             fallback_note = "TF-IDF fallback scoring used"
@@ -360,14 +360,17 @@ def rank_candidates(
                     for s in sections
                 )
 
-                overall = round(overall, 4)
-                
+                weighted_match = sum(
+                    sec_scores.get(s, 0.0) * weight_used.get(s, 0.0)
+                    for s in sections
+                )
 
-                combined_section_scores[sec] = round(0.85 * emb_score + 0.15 * tfidf_score, 4)
+                coverage_score = sum(weight_used.get(s, 0.0) for s in available)
 
-                sec_scores = combined_section_scores
-                overall = sum(sec_scores.get(s, 0.0) * weight_used.get(s, 0.0) for s in sections)
-                overall = round(overall, 4)
+                overall = round(
+                    0.85 * weighted_match + 0.15 * coverage_score,
+                    4
+                )
 
             except Exception:
                 # If hybrid TF-IDF fails, stay with embedding-only weighted score
@@ -376,7 +379,7 @@ def rank_candidates(
 
             if q["extraction_fail"]:
                 penalty_applied = quality_penalty
-                overall = round(max(0.0, overall - penalty_applied), 4)
+                overall = round(max(0.0, overall * (1 - penalty_applied)), 4)
 
         # Explainability
         top_sections = sorted(sec_scores.items(), key=lambda kv: kv[1], reverse=True)[:3]
