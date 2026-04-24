@@ -1009,7 +1009,8 @@ def _apply_wireframe_style() -> None:
 # -----------------------------------------------------
 def _score_to_percent(score: float) -> int:
     try:
-        return max(0, min(100, int(round(float(score) * 100))))
+        scaled = min(float(score) * 1.8, 1.0)
+        return max(0, min(100, int(round(scaled * 100))))
     except Exception:
         return 0
 
@@ -1070,7 +1071,7 @@ def recruiter_upload_panel(state: Dict[str, Any]) -> Dict[str, Any]:
         st.markdown("<div class='section-title'>Job Description</div>", unsafe_allow_html=True)
 
         state["job_description"] = st.text_area(
-            "",
+            "Job Description",
             value=state.get("job_description", ""),
             height=330,
             label_visibility="collapsed",
